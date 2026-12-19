@@ -537,6 +537,49 @@
   #ewlConnect { margin-top: 10px; }
   .dlogh { margin: 16px 0 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .dlog { font-size: 13px; color: var(--muted); padding: 2px 0; }
   .dlink { width: 100%; margin-top: 14px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 12px; font-weight: 700; color: var(--accent); }
+
+  /* ===== PC (pantalla ancha + ratón). El móvil nunca cumple esta condición: nada de aquí le afecta ===== */
+  #mPick, #newBk, #pBack { display: none; }
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+    :root { --sidew: 92px; }
+    /* 1. navegación a la izquierda */
+    body { padding-left: var(--sidew); }
+    #nav { position: fixed; left: 0; top: 0; bottom: 0; width: var(--sidew); flex-direction: column; justify-content: flex-start; gap: 4px;
+      border-top: 0; border-right: 1px solid var(--line); padding: 14px 8px; z-index: 20; }
+    #nav::before { content: 'AHLP'; display: block; text-align: center; font-weight: 800; font-size: 15px; letter-spacing: .5px; color: var(--accent); padding: 4px 0 14px; }
+    #nav button { display: flex; flex: none; border-radius: 14px; padding: 10px 0 9px; font-size: 12px; }
+    #nav button:hover { background: #f1ecdf; }
+    #nav button.on { background: #e9efe9; }
+    .page.ovl { left: var(--sidew); bottom: 0 !important; }
+    #toast { bottom: 24px; left: calc(50% + var(--sidew) / 2); }
+    #sheet { left: calc(50% + var(--sidew) / 2); }
+    /* 2. Mensajes: lista a la izquierda, conversación a la derecha */
+    #pgMsg .ptitle, #mList { width: 400px; max-width: 400px; margin: 0; border-right: 1px solid var(--line); }
+    #mThread { left: 400px; box-shadow: none; max-width: none; width: auto; margin: 0; }
+    #mThread .thead { padding: 16px 22px 12px; }
+    #mThread .thead .tn { max-width: 45%; }
+    #tBack, #mBack { display: none !important; }
+    .th.sel { background: #efe9da; }
+    .bub { max-width: 72%; }
+    #mPick { display: grid; position: absolute; left: 400px; right: 0; top: 0; bottom: 0; place-items: center; color: var(--muted); font-size: 15px; }
+    /* Calendario: igual que en el móvil; solo se añade el botón Crear reserva (y Volver en Reservar) */
+    #newBk { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: #fff; border: 0; padding: 8px 16px; }
+    #newBk .ic { width: 18px; height: 18px; }
+    #pBack { display: inline-grid; }
+    /* 4. Recap en dos columnas */
+    #day { max-width: 1120px; }
+    #dBody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; padding: 4px 24px 24px; }
+    /* pantallas más anchas para Asistente y Puertas */
+    #aLog, #aBar { max-width: 880px; }
+    #doorsBox { max-width: 880px; }
+    /* 6. ratón: cursor de mano y efecto al pasar por encima */
+    .th, #dBody .it, .bar, #nav button, .chk, .dbtn, summary { cursor: pointer; }
+    #dBody .it { transition: border-color .15s, box-shadow .15s; }
+    #dBody .it:hover { border-color: #cfc6b0; box-shadow: 0 3px 10px rgba(0,0,0,.07); }
+    #tasks .chk:hover { border-color: var(--accent); }
+    .bar:hover { filter: brightness(1.1); box-shadow: 0 3px 8px rgba(0,0,0,.18); }
+    .day .n { cursor: default; }
+  }
 </style>
 </head>
 <body>
@@ -546,6 +589,7 @@
   <h1 id="title" title="Ir a hoy">Reservas</h1>
   <button class="icon" id="next" title="Adelante"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
   <span class="spacer"></span>
+  <button id="newBk" title="Crear reserva"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Crear reserva</button>
   <span id="status"></span>
   <button class="icon" id="reload" title="Actualizar">↻</button>
 </header>
@@ -567,6 +611,7 @@
 <section class="page" id="pgMsg">
   <div class="ptitle"><button class="icon" id="mBack" title="Volver" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h1 id="mTitle">Mensajes</h1><span id="mStatus" style="font-size:12px;color:var(--muted)"></span><button class="icon" id="mReload" title="Actualizar">↻</button></div>
   <div id="mList"></div>
+  <div id="mPick">Elige una conversación</div>
   <div id="mThread"></div>
 </section>
 <section class="page" id="pgDoor">
@@ -574,7 +619,7 @@
   <div id="doorsBox"></div>
 </section>
 <section class="page" id="pgPri">
-  <div class="ptitle"><h1>Reservar</h1></div>
+  <div class="ptitle"><button class="icon" id="pBack" title="Volver al calendario"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h1>Reservar</h1></div>
   <div id="pForm">
     <label for="pRoom">Habitación</label><select id="pRoom"></select>
     <div class="two"><div><label for="pIn">Llegada</label><input type="date" id="pIn"></div><div><label for="pOutD">Salida</label><input type="date" id="pOutD"></div></div>
@@ -613,6 +658,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   const WD = ['dom.', 'lun.', 'mar.', 'mié.', 'jue.', 'vie.', 'sáb.'];
   const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const $ = id => document.getElementById(id);
+  const DESK = matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)');   // PC: mismo criterio que el CSS
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const D = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
   const iso = d => d.toISOString().slice(0, 10);
@@ -900,7 +946,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const th = msgs.threads;
     $('mList').innerHTML = (th.length ? th.map(t => {
       const last = t.messages[t.messages.length - 1];
-      return `<div class="th${t.answered ? '' : ' unans'}" data-k="${esc(t.key)}"><div class="av" style="background:${AV[t.platform]}">${esc((t.guest || '?').charAt(0).toUpperCase())}</div>` +
+      return `<div class="th${t.answered ? '' : ' unans'}${t.key === openKey ? ' sel' : ''}" data-k="${esc(t.key)}"><div class="av" style="background:${AV[t.platform]}">${esc((t.guest || '?').charAt(0).toUpperCase())}</div>` +
         `<div class="mid"><div class="top"><b>${esc(t.guest || 'Huésped')}</b><small>${esc(when(t.last))}</small></div>` +
         `<div class="sub"><span class="ptag ${t.platform}">${t.platform === 'airbnb' ? 'Airbnb' : 'Booking'}</span>${t.answered ? '<span class="st ok">✓ Contestado</span>' : '<span class="st no">Sin contestar</span>'} ${esc(stay(t))}</div>` +
         `<div class="prev">${last.me ? 'Tú: ' : ''}${esc(last.text.replace(/\s+/g, ' '))}</div></div></div>`;
@@ -908,8 +954,12 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       '<div class="note">Mensajes de huéspedes que llegan al correo de albushouselp (últimos 45 días). Salen tus respuestas enviadas desde esta app; las escritas en Airbnb o Booking no: marca esas conversaciones como contestadas.</div>' +
       (msgs.diag && msgs.diag.pending ? `<div class="note">Faltan ${msgs.diag.pending} correos por leer: pulsa ↻ en un minuto.</div>` : '') +
       (msgs.diag && (!th.length || msgs.diag.errors) ? `<div class="note" id="mDiag">Diagnóstico: ${msgs.diag.listed} correos encontrados, ${msgs.diag.parsed + msgs.diag.cached} leídos, ${msgs.diag.skipped} descartados, ${msgs.diag.errors} errores${msgs.diag.firstError ? ' · ' + esc(msgs.diag.firstError) : ''}</div>` : '');
-    $('mList').querySelectorAll('.th').forEach(el => el.onclick = () => { navPush(); openKey = el.dataset.k; renderThread(); slideInThread(); });
+    $('mList').querySelectorAll('.th').forEach(el => el.onclick = () => {
+      if (DESK.matches) { if (openKey === el.dataset.k) return; openKey = el.dataset.k; markSel(); renderThread(); return; }   // PC: se abre al lado, sin animación
+      navPush(); openKey = el.dataset.k; renderThread(); slideInThread();
+    });
   }
+  function markSel() { $('mList').querySelectorAll('.th').forEach(el => el.classList.toggle('sel', el.dataset.k === openKey)); }
   function renderThread() {
     const t = msgs.threads.find(x => x.key === openKey);
     if (!t) { openKey = ''; return renderMsgs(); }
@@ -936,6 +986,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     if (!t.canReply) return;
     showDraftTasks(t.key);
     $('cText').oninput = () => { drafts[t.key] = $('cText').value; resetSend(); fitBox($('cText')); };
+    $('cText').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('cSend').click(); } };   // PC: Ctrl+Enter = Enviar (pide confirmar igual)
     fitBox($('cText'));
     $('cDraft').onclick = () => {
       const key = t.key;
@@ -1227,12 +1278,14 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   }
   document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
     if (b.dataset.t === 'msg' && tab === 'msg' && openKey) { $('mBack').onclick(); return; }  // tocar Mensajes dentro de una conversación = volver a la lista
-    if (b.dataset.t === 'cal' && tab === 'cal') { openPri(); return; }   // tocar Calendario estando en él = abrir Reservar
+    if (b.dataset.t === 'cal' && tab === 'cal') { openPri(); return; }   // tocar Calendario estando en él = abrir Reservar   // tocar Calendario estando en él = abrir Reservar
     if (b.dataset.t === tab) return;
     navPush(); if (b.dataset.t === 'msg') openKey = ''; showTab(b.dataset.t);
   });
 
   $('doorReload').onclick = () => loadDoors();
+  $('newBk').onclick = () => { if (tab !== 'cal') return; navPush(); showTab('pri'); };   // PC: Crear reserva desde el calendario
+  $('pBack').onclick = () => { navPush(); showTab('cal'); };
 
   // ---- gestos que siguen al dedo (nunca cambian de pestaña de abajo) ----
   const W = () => document.documentElement.clientWidth;
@@ -1293,6 +1346,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   }
   function closeThread(vel, from) {
     if (msgBusy === 'out' || !openKey) return;
+    if (DESK.matches) { openKey = ''; thread.classList.remove('on'); markSel(); return; }
     const w = W(), ms = msFor(w - (from || 0), vel || 0); msgBusy = 'out';
     if (!from) { thread.style.transform = 'translateX(0)'; underTo(-w * 0.25); void thread.offsetWidth; }
     underTo(0, ms);
@@ -1466,7 +1520,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     addEventListener('blur', () => { pulling = false; if (!ptr.classList.contains('spin')) hide(); });
     document.addEventListener('visibilitychange', () => { pulling = false; if (!ptr.classList.contains('spin')) hide(); });
   })();
-  setInterval(() => { if (tab === 'msg' && !openKey) loadMsgs(true); }, 5 * 60 * 1000);
+  setInterval(() => { if (tab === 'msg' && (!openKey || (DESK.matches && !document.body.classList.contains('typing')))) loadMsgs(true); }, 5 * 60 * 1000);
 
   $('grid').addEventListener('click', ev => { const b = ev.target.closest('.bar'); if (b) openSheet(data.events[+b.dataset.i]); });
   $('close').onclick = closeSheet;
@@ -1475,6 +1529,25 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   $('title').onclick = () => { start = add(todayIso(), -2); load(); };
   $('grid').addEventListener('change', e => { if (e.target.id === 'span') { span = +e.target.value; load(); } });
   $('reload').onclick = () => { dayCache = {}; load(); };
+  // ---- atajos de teclado (PC): ← → mover calendario / día, ↑ ↓ conversaciones, 1-6 pestañas, Esc cerrar ----
+  document.addEventListener('keydown', k => {
+    if (k.ctrlKey || k.metaKey || k.altKey || isField(document.activeElement) || $('lock').classList.contains('open')) return;
+    const tabs = [...document.querySelectorAll('#nav button')].filter(b => getComputedStyle(b).display !== 'none');
+    if (/^[1-9]$/.test(k.key) && tabs[+k.key - 1]) { k.preventDefault(); tabs[+k.key - 1].click(); return; }
+    if ($('sheet').classList.contains('open')) return;
+    if (k.key === 'Escape' && tab === 'msg' && openKey && DESK.matches) { closeThread(); return; }
+    const L = k.key === 'ArrowLeft', R = k.key === 'ArrowRight';
+    if (tab === 'cal' && (L || R)) { k.preventDefault(); $(L ? 'prev' : 'next').click(); }
+    else if (tab === 'cal' && (k.key === 't' || k.key === 'h')) $('title').click();
+    else if (tab === 'day' && (L || R)) { k.preventDefault(); $(L ? 'dPrev' : 'dNext').click(); }
+    else if (tab === 'msg' && DESK.matches && msgs && (k.key === 'ArrowDown' || k.key === 'ArrowUp')) {
+      k.preventDefault();
+      const th = msgs.threads, i = th.findIndex(x => x.key === openKey), j = Math.max(0, Math.min(th.length - 1, i < 0 ? 0 : i + (k.key === 'ArrowDown' ? 1 : -1)));
+      if (!th[j] || th[j].key === openKey) return;
+      openKey = th[j].key; markSel(); renderThread();
+      const el = $('mList').querySelector('.th.sel'); if (el) el.scrollIntoView({ block: 'nearest' });
+    }
+  });
   window.addEventListener('resize', () => data && render());
   setInterval(load, 5 * 60 * 1000);
   // ---- PIN ----
