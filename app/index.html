@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta name="apple-mobile-web-app-title" content="AHLP">
+<meta name="application-name" content="AHLP">
+<meta name="theme-color" content="#FCFAF4">
+<link rel="manifest" href="manifest.webmanifest?v=5">
+<link rel="icon" href="icon-192.png?v=5">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
+<meta name="robots" content="noindex">
+<!-- GENERADO por tools/app-shell/build.py desde calendar-view/Index.html: no editar aquí -->
+<script>// La app fuera del marco de Google: google.script.run → POST a /exec (Api.gs). Misma forma de uso que antes.
+(function () {
+  const EXEC = 'https://script.google.com/macros/s/AKfycbyuiqs2txlGSNSJP3uerXycoMF5bu30pi51RF6RhzpiYAGJXRFXHgSJHC3DwUwL8UHZpg/exec';
+  function call(fn, args) {
+    return fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .catch(() => { throw new Error('Sin conexión con el servidor. Revisa internet y vuelve a intentarlo.'); })
+      .then(r => r.text())
+      .then(t => {
+        let j; try { j = JSON.parse(t); } catch (e) { throw new Error('El servidor de Google ha fallado. Vuelve a intentarlo en un momento.'); }
+        if (j.error) throw new Error(j.error);
+        return j.r;
+      });
+  }
+  function runner(ok, fail) {
+    return new Proxy({}, { get(_, k) {
+      if (k === 'withSuccessHandler') return f => runner(f, fail);
+      if (k === 'withFailureHandler') return f => runner(ok, f);
+      if (k === 'withUserObject') return () => runner(ok, fail);
+      return (...args) => { call(k, args).then(r => { if (ok) ok(r); }, e => { if (fail) fail(e); }); };
+    } });
+  }
+  window.google = { script: { run: runner(null, null) } };
+})();
+</script>
+<script>// Parte "lanzador" de la app AHLP: micrófono, vibración, botón atrás del móvil, instalar. Habla con la app por postMessage
+// (antes la app estaba en un marco de Google; ahora es la misma página y los mensajes van a sí misma).
+(function () {
+  const OK = o => o === location.origin || /^https:\/\/[a-z0-9.-]+[.-]script\.googleusercontent\.com$/.test(o);
+  addEventListener('message', e => {
+    if (!OK(e.origin)) return;
+    const d = e.data || {};
+    if (d.type === 'albus-push') { nav.child = e.source; nav.origin = e.origin; history.pushState({ d: ++nav.depth }, ''); return; }
+    if (d.type === 'albus-back-req') { nav.child = e.source; nav.origin = e.origin; if (nav.depth > 1) history.back(); return; }
+    if (d.type === 'albus-hello') { nav.child = e.source; nav.origin = e.origin; e.source.postMessage({ type: 'albus-host', mic: !!(navigator.mediaDevices && window.MediaRecorder) }, e.origin); return; }
+    if (d.type === 'albus-mic') { mic.src = e.source; mic.origin = e.origin; if (d.cmd === 'start') micStart(); else micStop(d.cmd === 'stop'); return; }
+    if (d.type === 'albus-vibrate') { try { navigator.vibrate(Math.min(60, +d.ms || 18)); } catch (x) {} return; }
+  });
+  // Dictado del Asistente: graba aquí y pasa el audio a la app (la app lo manda al PC, que lo transcribe con Whisper).
+  const mic = { src: null, origin: '', rec: null, stream: null, ctx: null, timer: 0, meter: 0, send: false };
+  const micSay = m => { try { mic.src && mic.src.postMessage(m, mic.origin); } catch (x) {} };
+  async function micStart() {
+    if (mic.rec) return;
+    try {
+      mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+      const rec = mic.rec = new MediaRecorder(mic.stream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : {});
+      const chunks = []; mic.send = false;
+      rec.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+      rec.onstop = () => {
+        clearTimeout(mic.timer); clearInterval(mic.meter);
+        mic.stream.getTracks().forEach(t => t.stop()); try { mic.ctx && mic.ctx.close(); } catch (x) {}
+        mic.rec = null; mic.ctx = null;
+        if (!mic.send || !chunks.length) return micSay({ type: 'albus-mic-state', state: 'idle' });
+        const fr = new FileReader();
+        fr.onload = () => micSay({ type: 'albus-mic-audio', b64: String(fr.result).split(',')[1] || '', mime: rec.mimeType });
+        fr.readAsDataURL(new Blob(chunks, { type: rec.mimeType }));
+      };
+      rec.start(1000);
+      micSay({ type: 'albus-mic-state', state: 'rec' });
+      mic.timer = setTimeout(() => micStop(true), 180000); // máx. 3 minutos
+      try {
+        mic.ctx = new AudioContext(); const an = mic.ctx.createAnalyser(); an.fftSize = 512;
+        mic.ctx.createMediaStreamSource(mic.stream).connect(an); const buf = new Uint8Array(an.fftSize);
+        mic.meter = setInterval(() => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); micSay({ type: 'albus-mic-level', v: Math.min(1, m / 60) }); }, 90);
+      } catch (x) {}
+    } catch (err) {
+      mic.rec = null;
+      micSay({ type: 'albus-mic-state', state: 'error', error: err && err.name === 'NotAllowedError'
+        ? 'Sin permiso de micrófono. Actívalo en Ajustes → Aplicaciones → AHLP → Permisos → Micrófono.' : String(err && err.message || err) });
+    }
+  }
+  function micStop(send) { if (!mic.rec) return micSay({ type: 'albus-mic-state', state: 'idle' }); mic.send = send; mic.rec.stop(); }
+  // Botón atrás del móvil = pantalla anterior; en la primera pantalla: "Pulsa atrás otra vez para salir".
+  const nav = { child: null, origin: '', depth: 1, armed: 0 };
+  history.replaceState({ d: 0 }, ''); history.pushState({ d: 1 }, '');
+  addEventListener('popstate', e => {
+    const d = (e.state && e.state.d) || 0;
+    const say = m => { try { nav.child && nav.child.postMessage(m, nav.origin); } catch (x) {} };
+    if (d >= 1) { if (d < nav.depth) say({ type: 'albus-back' }); nav.depth = d; return; }
+    if (Date.now() - nav.armed < 2500) { history.back(); return; } // segunda vez: salir
+    nav.armed = Date.now(); nav.depth = 1; history.pushState({ d: 1 }, '');
+    say({ type: 'albus-exit-hint' });
+  });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>AHLP</title>
+<style>
+  :root {
+    --day: 46px; --row: 50px; --side: 168px;
+    --ink: #222; --muted: #717171; --line: #ebebeb; --bg: #fff; --soft: #f7f7f7; --today: #e8194f;
+  }
+  @media (max-width: 700px) { :root { --day: 38px; --row: 46px; --side: 100px; } .room { padding: 0 4px 0 10px !important; font-size: 12px; line-height: 1.15; } .room b { white-space: normal !important; } .prop-label { padding-left: 12px !important; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 22px; margin: 0 8px 0 0; font-weight: 700; letter-spacing: -.2px; text-transform: capitalize; }
+  .spacer { flex: 1; }
+  button, select { font: inherit; border: 1px solid #ddd; background: #fff; border-radius: 999px; padding: 7px 14px; cursor: pointer; color: var(--ink); }
+  button:hover, select:hover { border-color: #222; }
+  .icon { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; font-size: 17px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); padding: 8px 18px; border-bottom: 1px solid var(--line); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+  .sw.block { background: repeating-linear-gradient(135deg, #d9d9d9 0 3px, #f0f0f0 3px 6px); }
+  .sw.booking { background: #fff; border: 2px solid #555; }
+  #status { font-size: 12px; color: var(--muted); }
+  #wrap { position: relative; overflow: auto; flex: 1; min-height: 0; }
+  #grid { position: relative; min-width: max-content; }
+  .hrow { position: sticky; top: 0; z-index: 5; display: flex; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .corner { z-index: 6; width: var(--side); flex: none; background: var(--bg); }
+  .day { width: var(--day); flex: none; text-align: center; padding: 6px 0 8px; }
+  .day .wd { font-size: 11px; color: var(--muted); }
+  .day .n { font-size: 15px; font-weight: 600; width: 30px; height: 30px; line-height: 30px; margin: 2px auto 0; border-radius: 50%; }
+  .day.first .n { border: 1.5px solid var(--today); }
+  .day.today .n { background: var(--today); color: #fff; }
+  .day.we .wd { color: #b0b0b0; }
+  .month { font-size: 11px; font-weight: 700; color: var(--today); text-transform: uppercase; height: 12px; }
+  .prop { display: flex; position: sticky; left: 0; }
+  /* al desplazar a la derecha se queda fijo el nombre de la propiedad; la columna de habitaciones se va */
+  .prop-label { position: sticky; left: 0; z-index: 4; width: max-content; padding: 14px 18px 4px; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; display: flex; align-items: center; gap: 7px; }
+  .row { display: flex; height: var(--row); }
+  .room { z-index: 3; width: var(--side); flex: none; background: var(--bg);
+    display: flex; flex-direction: column; justify-content: center; padding: 0 10px 0 18px; border-right: 1px solid var(--line); }
+  .room b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lane { position: relative; flex: none; }
+  .cell { position: absolute; top: 4px; bottom: 4px; width: calc(var(--day) - 4px); border-radius: 10px; background: var(--soft); }
+  .cell.we { background: #f1f1f1; }
+  .nowline { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--today); opacity: .55; z-index: 0; pointer-events: none; }
+  .bar { position: absolute; top: 7px; height: calc(var(--row) - 14px); border-radius: 999px; color: #fff; z-index: 1;
+    display: flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden;
+    cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .bar:hover { filter: brightness(1.08); }
+  .bar .t { overflow: hidden; text-overflow: ellipsis; }
+  .bar .tag { font-size: 10px; font-weight: 700; opacity: .85; background: rgba(255,255,255,.22); border-radius: 6px; padding: 1px 5px; flex: none; }
+  .bar.booking { background: #fff !important; color: var(--ink); border: 2px solid; }
+  .bar.booking .tag { background: #eee; }
+  .bar.block { background: repeating-linear-gradient(135deg, #dcdcdc 0 6px, #efefef 6px 12px) !important; color: #555; box-shadow: none; }
+  .bar .star { flex: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: var(--ink); font-size: 11px; display: grid; place-items: center; font-weight: 800; }
+  .sw.direct { background: #fff; border: 2px solid var(--ink); border-radius: 50%; position: relative; }
+  #sheet .del { width: 100%; margin-top: 14px; background: #b3261e; color: #fff; border: 0; padding: 11px; font-weight: 700; }
+  #sheet .confirm { margin-top: 12px; border: 1.5px solid #b3261e; border-radius: 12px; padding: 12px; }
+  #sheet .confirm .btns { display: flex; gap: 8px; margin-top: 10px; } #sheet .confirm .btns button { flex: 1; }
+  #sheet .dtag { display: inline-block; font-size: 11px; font-weight: 700; background: var(--ink); color: #fff; border-radius: 6px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }
+  .bar.cutl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .bar.cutr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  #sheet { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(440px, calc(100% - 24px)); background: #fff; border-radius: 18px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.22); padding: 18px 20px; z-index: 40; display: none; }
+  #sheet.open { display: block; }
+  #sheet h2 { margin: 0 30px 4px 0; font-size: 18px; }
+  #sheet .meta { color: var(--muted); margin-bottom: 10px; }
+  #sheet .dates { display: flex; gap: 18px; margin: 10px 0; }
+  #sheet .dates div small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; }
+  #sheet pre { white-space: pre-wrap; font: inherit; color: #444; margin: 8px 0 0; }
+  #sheet a { color: #0b57d0; }
+  #sheet .x { position: absolute; right: 12px; top: 12px; }
+  #sheet .edit { display: flex; gap: 8px; margin: 10px 0 4px; }
+  #sheet .edit input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid #ccc; border-radius: 10px; }
+  #sheet .edit button { white-space: nowrap; }
+  #sheet .msg { font-size: 12px; color: var(--muted); min-height: 16px; }
+  .err { padding: 30px 18px; color: #b3261e; }
+  #lock { position: fixed; inset: 0; background: #fff; z-index: 100; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+  #lock.open { display: flex; }
+  #lock h2 { margin: 0; font-size: 20px; }
+  #lock input { font: inherit; font-size: 26px; letter-spacing: 8px; text-align: center; width: 220px; padding: 10px; border: 1px solid #ccc; border-radius: 12px; }
+  #lock button { background: var(--today); color: #fff; border: 0; padding: 11px 30px; font-weight: 600; }
+  #lockMsg { color: #b3261e; min-height: 20px; font-size: 14px; }
+  body { display: flex; flex-direction: column; }
+  .page { flex: 1; min-height: 0; display: none; flex-direction: column; }
+  .page.on { display: flex; }
+  #nav { flex: none; display: flex; border-top: 1px solid var(--line); background: var(--bg); padding-bottom: env(safe-area-inset-bottom); }
+  #nav button { flex: 1; border: 0; border-radius: 0; background: none; padding: 8px 0 9px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  #nav button i { font-style: normal; font-size: 20px; line-height: 1; }
+  #nav button.on { color: var(--today); font-weight: 700; }
+  #nav .badge { background: var(--today); color: #fff; border-radius: 999px; font-size: 10px; padding: 0 5px; margin-left: 3px; }
+  #day { width: 100%; max-width: 640px; margin: 0 auto; }
+  #tasks h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .5px; margin: 22px 0 6px; display: flex; justify-content: space-between; }
+  #tasks h3 .n { background: var(--soft); border-radius: 999px; padding: 0 8px; color: var(--muted); }
+  #tasks .tk { padding: 9px 0; border-bottom: 1px solid var(--line); }
+  #tasks .tk b { font-weight: 600; }
+  #tasks .tk div { font-size: 12px; color: var(--muted); white-space: pre-wrap; }
+  #tasks .none { color: var(--muted); padding: 8px 0; }
+  .ptitle { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
+  .ptitle h1 { flex: 1; }
+  #mList, #mThread { flex: 1; min-height: 0; overflow: auto; }
+  #mList { max-width: 720px; width: 100%; margin: 0 auto; }
+  .th { display: flex; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .th:hover { background: var(--soft); }
+  .av { width: 42px; height: 42px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 16px; }
+  .th .mid { flex: 1; min-width: 0; }
+  .th .top { display: flex; gap: 8px; align-items: baseline; }
+  .th .top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .th .top small, .th .sub { color: var(--muted); font-size: 12px; }
+  .th .prev { color: #444; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ptag { font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #ffe3ea; color: #c1134e; }
+  .ptag.booking { background: #e3ecff; color: #003b95; }
+  #mThread { display: none; flex-direction: column; max-width: 720px; width: 100%; margin: 0 auto; }
+  #mThread.on { display: flex; }
+  #mThread > *, #aLog > * { flex: none; }
+  #mThread .info { padding: 10px 18px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  #mThread .info a { color: #0b57d0; }
+  #mThread { overflow: hidden; }
+  #mThread .tscroll { flex: 1 1 auto; min-height: 60px; overflow: auto; overscroll-behavior: contain; }
+  #mThread .bubbles { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .bub { align-self: flex-start; max-width: 88%; background: var(--soft); border-radius: 16px 16px 16px 4px; padding: 10px 13px; white-space: pre-wrap; }
+  .bub small { display: block; color: var(--muted); font-size: 11px; margin-top: 6px; }
+  .bub details { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .note { color: var(--muted); font-size: 12px; padding: 12px 18px; }
+  .bub.me { align-self: flex-end; background: #e7f3ec; border-radius: 16px 16px 4px 16px; }
+  .bub.me small { text-align: right; }
+  .st { font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+  .st.no { background: #fde7e9; color: #b3261e; } .st.ok { background: #e7f3ec; color: #0b8043; }
+  .th.unans b { font-weight: 800; }
+  #mThread .answ { padding: 6px 18px; font-size: 13px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  #mThread .answ button { padding: 4px 10px; font-size: 12px; }
+  /* la caja de respuesta nunca empuja los botones fuera de la pantalla: si no cabe todo, se desplaza por dentro y los botones quedan fijos abajo */
+  #mThread .compose { max-height: calc(100% - 56px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0 !important; }
+  .compose .crow { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 10px; margin-top: 0 !important; z-index: 1; }
+  .compose { flex: none; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 14px 12px; }
+  .compose textarea, #aIn { width: 100%; font: inherit; border: 1px solid #ccc; border-radius: 14px; padding: 9px 12px; resize: none; min-height: 44px; background: #fff; display: block; overflow-y: auto; }
+  /* móvil (Android): letra de 16px en campos (sin zoom), botones grandes, barra de pestañas oculta mientras se escribe */
+  html { -webkit-text-size-adjust: 100%; }
+  button, select, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  @media (pointer: coarse) {
+    input, textarea, select { font-size: 16px !important; }
+    .compose .crow button, #aGo { min-height: 44px; }
+    .compose .crow input { min-height: 44px; }
+    #nav button { min-height: 52px; }
+    body.typing #nav { display: none; }
+    #reload, #dReload, #mReload { display: none; }  /* en el móvil se recarga tirando hacia abajo */
+    body.typing #mThread .info, body.typing #mThread .answ { display: none; }
+  }
+  .compose .crow { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+  .compose .crow input { flex: 1; min-width: 120px; font: inherit; border: 1px solid #ccc; border-radius: 999px; padding: 7px 12px; }
+  .btn-main { background: var(--ink); color: #fff; border: 0; font-weight: 700; }
+  .btn-send { background: #0b8043; color: #fff; border: 0; font-weight: 700; }
+  .btn-send.sure { background: #b3261e; }
+  html, body { overscroll-behavior: none; }
+  #ptr { position: fixed; left: 50%; top: 0; z-index: 60; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,.22); display: grid; place-items: center; transform: translateY(-60px); opacity: 0; pointer-events: none; }
+  #ptr svg { width: 26px; height: 26px; overflow: visible; }
+  #ptr .arc { fill: none; stroke: #bbb; stroke-width: 2.6; stroke-linecap: round; transition: stroke .15s; }
+  #ptr .head { fill: #bbb; transition: fill .15s; }
+  #ptr.ready .arc { stroke: var(--today); } #ptr.ready .head { fill: var(--today); }
+  #ptr.back { transition: transform .25s, opacity .25s; }
+  #ptr.spin svg { animation: ptrspin .8s linear infinite; }
+  #ptr.spin .arc { stroke: var(--today); stroke-dasharray: 34 60 !important; } #ptr.spin .head { display: none; }
+  @keyframes ptrspin { to { transform: rotate(360deg); } }
+  .cmsg { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 14px; }
+  .tsug { margin-top: 8px; padding: 8px 10px; border: 1px dashed #bbb; border-radius: 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .tsug span { flex: 1; }
+  #aLog { flex: 1; min-height: 0; overflow: auto; max-width: 720px; width: 100%; margin: 0 auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+  #aLog .bub.u { align-self: flex-end; background: #e8eefc; border-radius: 16px 16px 4px 16px; }
+  .act { margin-top: 8px; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 8px 10px; white-space: normal; }
+  .act .h { font-weight: 700; font-size: 13px; } .act .d { font-size: 13px; color: #444; white-space: pre-wrap; }
+  .act button { margin-top: 6px; padding: 5px 12px; font-size: 13px; }
+  .act .r { font-size: 13px; margin-top: 4px; }
+  #aBar { flex: none; max-width: 720px; width: 100%; margin: 0 auto; padding: 8px 14px 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: flex-end; }
+  #aBar #aIn { flex: 1; }
+  .mic { width: 44px; height: 44px; padding: 0; flex: none; display: grid; place-items: center; position: relative; border-radius: 50%; }
+  .mic svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+  .mic svg rect { fill: var(--ink); stroke: none; }
+  .mic .tm { display: none; }
+  .mic.rec { width: auto; padding: 0 12px; gap: 6px; grid-auto-flow: column; background: var(--today); border-color: var(--today); border-radius: 999px;
+    box-shadow: 0 0 0 calc(var(--lv, 0) * 9px) rgba(232, 25, 79, .22); transition: box-shadow .09s; }
+  .mic.rec svg rect { fill: #fff; } .mic.rec svg { stroke: #fff; }
+  .mic.rec .tm { display: inline; color: #fff; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .mic.busy { opacity: .5; }
+  .micx { width: 36px; height: 36px; padding: 0; flex: none; align-self: center; color: var(--muted); }
+  #pForm { max-width: 520px; width: 100%; margin: 0 auto; padding: 16px 18px 30px; overflow: auto; flex: 1; min-height: 0; }
+  #pForm label { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin: 14px 0 5px; }
+  #pForm select, #pForm input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #ccc; border-radius: 12px; background: #fff; }
+  #pForm .two { display: flex; gap: 10px; } #pForm .two > div { flex: 1; min-width: 0; }
+  #pForm .seg { display: flex; gap: 8px; } #pForm .seg button { flex: 1; }
+  #pForm .seg button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  #pGo { width: 100%; margin-top: 18px; background: var(--today); color: #fff; border: 0; padding: 12px; font-weight: 700; }
+  #pOut { margin-top: 18px; }
+  .pbox { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .pbox .big { font-size: 30px; font-weight: 800; color: var(--today); }
+  .pbox .row2 { display: flex; justify-content: space-between; padding: 5px 0; color: #444; }
+  .pbox .row2 s { color: var(--muted); margin-right: 6px; }
+  .pbox a { color: #0b57d0; font-size: 13px; }
+  #day .dhead { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+  #day .dtitle { flex: 1; text-align: center; }
+  #day .dtitle small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+  #day .dtitle b { font-size: 17px; text-transform: capitalize; }
+  #dBody { overflow: auto; padding: 6px 16px 20px; flex: 1; min-height: 0; }
+  #dBody h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .5px; margin: 16px 0 6px; display: flex; justify-content: space-between; }
+  #dBody h3 .n { background: var(--soft); border-radius: 999px; padding: 0 8px; color: var(--muted); }
+  #dBody .it { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  #dBody .it .sw { margin-top: 4px; flex: none; }
+  #dBody .it .who { font-weight: 600; }
+  #dBody .it .sub { font-size: 12px; color: var(--muted); }
+  #dBody .it.block .who { color: var(--muted); font-weight: 500; }
+  #dBody .turn { font-size: 11px; font-weight: 700; color: var(--today); }
+  #dBody .none { color: var(--muted); padding: 8px 0; }
+
+  /* ================= Aspecto (estilo Airbnb) — solo apariencia, mismas funciones ================= */
+  :root { --ink: #222; --muted: #6a6a6a; --line: #ebebeb; --soft: #f7f7f7; --today: #ff385c; --accent: #ff385c;
+    --accent2: linear-gradient(90deg, #e61e4d 0%, #e31c5f 50%, #d70466 100%); --radius: 14px; --shadow: 0 6px 20px rgba(0,0,0,.08); }
+  html, body { font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button, select { border-color: #dddddd; font-weight: 600; transition: background .15s, border-color .15s, transform .1s; }
+  button:active { transform: scale(.97); }
+  button:hover, select:hover { border-color: #b0b0b0; }
+  .icon { width: 38px; height: 38px; border-radius: 50%; }
+  .icon .ic { width: 20px; height: 20px; }
+  h1 { font-size: 24px; font-weight: 800; letter-spacing: -.4px; }
+
+  /* cabeceras de cada pantalla */
+  header, .ptitle { padding: 16px 20px 12px; border-bottom: 1px solid var(--line); background: #fff; }
+  .ptitle h1 { font-size: 26px; }
+  #mStatus, #status, #aStatus { font-size: 12px; color: var(--muted); font-weight: 500; }
+  #aNew { font-size: 13px !important; padding: 7px 14px !important; }
+  .legend { padding: 10px 20px; gap: 14px; font-size: 12.5px; }
+  .sw { border-radius: 50%; width: 10px; height: 10px; }
+
+  /* barra de pestañas */
+  #nav { background: rgba(255,255,255,.97); backdrop-filter: saturate(180%) blur(12px); border-top: 1px solid var(--line); padding-top: 2px; }
+  #nav button { color: #717171; font-weight: 500; font-size: 11px; gap: 3px; padding: 8px 0 8px; }
+  #nav button .ic { width: 24px; height: 24px; stroke-width: 1.6; }
+  #nav button.on { color: var(--accent); font-weight: 600; }
+  #nav button.on .ic { stroke-width: 2.1; }
+  #nav button:active { transform: none; }
+
+  /* calendario */
+  .bar { font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  .day .n { font-weight: 600; }
+  .day.today .n { background: var(--ink); }
+  .nowline { background: var(--accent); }
+  .month { color: var(--accent); }
+
+  /* ficha (abajo) */
+  #sheet { border-radius: 22px; padding: 22px 22px 20px; box-shadow: 0 -4px 30px rgba(0,0,0,.18); }
+  #sheet h2 { font-size: 20px; font-weight: 800; letter-spacing: -.3px; }
+  #sheet .x { width: 34px; height: 34px; border: 0; background: var(--soft); }
+  #sheet .edit input, #pForm select, #pForm input, .compose .crow input { border-color: #b0b0b0; border-radius: 12px; }
+  @media (max-width: 700px) {
+    #sheet { left: 0; right: 0; bottom: 0; transform: none; width: 100%; border-radius: 22px 22px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); max-height: 85%; overflow: auto; }
+    #sheet::before { content: ''; display: block; width: 38px; height: 4px; border-radius: 4px; background: #ddd; margin: -10px auto 12px; }
+  }
+
+  /* Mañana */
+  #day .dhead { padding: 14px 16px 12px; }
+  #day .dtitle small { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .6px; }
+  #day .dtitle b { font-size: 20px; font-weight: 800; letter-spacing: -.3px; }
+  #dBody { padding: 4px 16px 24px; background: #fff; }
+  #dBody h3, #tasks h3 { font-size: 18px; font-weight: 800; letter-spacing: -.2px; text-transform: none; margin: 22px 0 10px; align-items: center; }
+  #dBody h3 .n, #tasks h3 .n { font-size: 13px; font-weight: 700; padding: 2px 10px; color: var(--ink); background: var(--soft); }
+  #dBody .it { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.04); align-items: center; }
+  #dBody .it .sw { width: 12px; height: 12px; margin-top: 0; }
+  #dBody .it b { font-size: 16px; }
+  #dBody .it .who { font-weight: 500; }
+  #dBody .it .sub { font-size: 13px; margin-top: 2px; }
+  #dBody .turn { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 700; color: #c13515; background: #fff1ed; border-radius: 6px; padding: 2px 8px; }
+  #dBody .none, #tasks .none { color: var(--muted); padding: 4px 0 8px; }
+  #tasks .tk { display: flex; gap: 12px; align-items: flex-start; padding: 12px 2px; border-bottom: 1px solid var(--line); transition: opacity .25s, max-height .26s, padding .26s; max-height: 400px; overflow: hidden; }
+  #tasks .tk .tx { flex: 1; min-width: 0; }
+  #tasks .tk b { font-size: 16px; font-weight: 500; transition: color .2s; }
+  #tasks .tk .tx div { font-size: 13px; margin-top: 2px; }
+  #tasks .chk { width: 26px; height: 26px; flex: none; padding: 0; border-radius: 50%; border: 2px solid #b0b0b0; background: #fff; display: grid; place-items: center; margin-top: 0; }
+  #tasks .chk svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset .25s .05s; }
+  #tasks .tk.done .chk { background: #008a05; border-color: #008a05; }
+  #tasks .tk.done .chk svg { stroke-dashoffset: 0; }
+  #tasks .tk.done b { color: var(--muted); text-decoration: line-through; }
+  #tasks .tk.gone { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
+  #toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 70;
+    background: #222; color: #fff; border-radius: 12px; padding: 12px 16px; display: flex; gap: 16px; align-items: center; font-size: 14px; box-shadow: var(--shadow); transition: opacity .2s, transform .2s; white-space: nowrap; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #toast button { background: none; border: 0; color: #fff; text-decoration: underline; padding: 0; font-weight: 700; }
+
+  /* Mensajes: lista */
+  .th { padding: 14px 20px; gap: 14px; border-bottom: 0; position: relative; }
+  .th::after { content: ''; position: absolute; left: 82px; right: 20px; bottom: 0; height: 1px; background: var(--line); }
+  .av { width: 48px; height: 48px; font-size: 18px; }
+  .th .top b { font-size: 16px; font-weight: 600; }
+  .th.unans .top b { font-weight: 800; }
+  .th .top small { font-size: 13px; }
+  .th .sub { font-size: 13px; margin: 1px 0 2px; }
+  .th .prev { font-size: 14px; color: var(--muted); }
+  .th.unans .prev { color: var(--ink); font-weight: 500; }
+  .ptag { font-size: 11px; padding: 1px 7px; border-radius: 999px; }
+  .st { font-size: 11px; border-radius: 999px; padding: 1px 8px; }
+  .note { font-size: 13px; padding: 14px 20px; }
+
+  /* Mensajes: conversación */
+  #mThread .info { padding: 12px 20px; font-size: 14px; }
+  #mThread .info a { font-weight: 600; color: var(--ink); text-decoration: underline; }
+  #mThread .answ { padding: 8px 20px; }
+  #mThread .answ button { font-size: 13px; padding: 6px 12px; }
+  #mThread .bubbles { padding: 18px 16px 18px; gap: 14px; }
+  .bub { font-size: 16px; line-height: 1.45; padding: 12px 16px; border-radius: 20px 20px 20px 6px; background: #f2f2f2; max-width: 86%; }
+  .bub small { font-size: 12px; margin-top: 6px; }
+  .bub.me { background: #222; color: #fff; border-radius: 20px 20px 6px 20px; }
+  .bub.me small { color: rgba(255,255,255,.65); }
+  .bub details { font-size: 13px; }
+  .compose { padding: 10px 14px 0; border-top: 1px solid var(--line); }
+  .compose textarea, #aIn { font-size: 16px !important; line-height: 1.45; border: 1px solid #b0b0b0; border-radius: 22px; padding: 11px 16px; }
+  .compose textarea:focus, #aIn:focus, .compose .crow input:focus, #pForm input:focus, #pForm select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+  .compose .crow { gap: 8px; }
+  .compose .crow input { border-radius: 999px; padding: 9px 14px; font-size: 15px; }
+  #cDraft { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; }
+  #cDraft .ic { width: 18px; height: 18px; color: var(--accent); }
+  .btn-send { background: var(--accent2); border-radius: 999px; padding: 9px 20px; }
+  .btn-send.sure { background: #222; }
+  .btn-main { background: #222; border-radius: 999px; }
+  .cmsg { font-size: 13px; }
+  .tsug { border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); padding: 12px 14px; font-size: 14px; }
+  .tsug button { border-radius: 999px; font-size: 13px; background: #fff; }
+
+  /* Reservar */
+  #pForm { padding: 18px 20px 32px; }
+  #pForm label { font-size: 12px; font-weight: 700; color: var(--ink); letter-spacing: .3px; }
+  #pForm select, #pForm input { padding: 12px 14px; font-size: 16px; }
+  #pForm .seg button { padding: 10px 0; border-radius: 12px; }
+  #pForm .seg button.on { background: #222; }
+  #pGo { background: var(--accent2); border-radius: 12px; padding: 14px; font-size: 16px; }
+  .pbox { border-radius: 18px; border: 1px solid var(--line); box-shadow: var(--shadow); padding: 18px; }
+  .pbox .big { color: var(--ink); font-weight: 800; letter-spacing: -.5px; }
+  #bGo { border-radius: 12px !important; }
+
+  /* Asistente */
+  #aLog { padding: 18px 16px; gap: 14px; }
+  #aLog .bub { background: #f2f2f2; }
+  #aLog .bub.u { background: #222; color: #fff; border-radius: 20px 20px 6px 20px; }
+  #aBar { padding: 10px 14px 12px; gap: 8px; align-items: center; }
+  #aGo { border-radius: 999px; height: 44px; padding: 0 18px; }
+  .act { border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.06); padding: 12px 14px; margin-top: 10px; background: #fff; color: var(--ink); }
+  .act .h { font-size: 14px; font-weight: 800; }
+  .act .d { font-size: 14px; margin-top: 2px; }
+  .act button { border-radius: 999px; background: #222; color: #fff; border: 0; padding: 8px 16px; margin-top: 10px; }
+
+  /* móvil: cabeceras en una línea limpia */
+  @media (max-width: 700px) {
+    header { flex-wrap: nowrap; gap: 8px; }
+    header h1 { font-size: 21px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    header #status { font-size: 11px; text-align: right; max-width: 76px; line-height: 1.2; }
+  }
+  .ptitle h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .compose .crow input { flex: 1 1 90px; min-width: 0; }
+  .compose .crow button { white-space: nowrap; }
+  .btn-send.sure { flex: 1 0 100%; }
+
+  /* PIN */
+  #lock h2 { font-size: 26px; font-weight: 800; letter-spacing: -.4px; }
+  #lock input { border-radius: 14px; border-color: #b0b0b0; }
+  #lock button { background: var(--accent2); border-radius: 12px; padding: 13px 40px; font-size: 16px; }
+
+  /* ===== Colores AlbusHouse (logo): crema y verde ===== */
+  :root { --bg: #FCFAF4; --ink: #1f2a22; --muted: #6b6a60; --line: #eeeadf; --soft: #f5f1e6; --today: #23573A; --accent: #23573A;
+    --accent2: #23573A; --green2: #5E8A69; }
+  html, body, header, .ptitle, #dBody, .compose, #aBar { background: var(--bg); }
+  #nav { background: rgba(252,250,244,.97); }
+  #nav button.on { color: var(--accent); }
+  button, select { background: #fff; }
+  .icon, #today, #aNew, #span { background: #fff; }
+  .cell { background: #f4f0e4; } .cell.we { background: #efeadc; }
+  .day.today .n { background: var(--accent); }
+  .day.first .n { border-color: var(--accent); }
+  .nowline { background: var(--accent); opacity: .5; }
+  .month { color: var(--accent); }
+  #day .dtitle small { color: var(--accent); }
+  #dBody .it, .pbox, .act, #sheet { background: #fff; }
+  #dBody h3 .n, #tasks h3 .n { background: #fff; }
+  #tasks .tk.done .chk { background: var(--accent); border-color: var(--accent); }
+  .bub { background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.05); }
+  #aLog .bub { background: #fff; }
+  .bub.me, #aLog .bub.u { background: var(--accent); color: #fff; }
+  .bub.me small { color: rgba(255,255,255,.7); }
+  .btn-send, #pGo, #lock button, .btn-main, #aGo, .act button, #bGo { background: var(--accent) !important; color: #fff; }
+  .btn-send.sure { background: #1f2a22 !important; }
+  #pForm .seg button.on { background: var(--accent); border-color: var(--accent); }
+  #cDraft .ic { color: var(--accent); }
+  .mic.rec { background: #b3261e; border-color: #b3261e; }
+  .compose textarea:focus, #aIn:focus, .compose .crow input:focus, #pForm input:focus, #pForm select:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #ptr.ready .arc, #ptr.spin .arc { stroke: var(--accent); } #ptr.ready .head { fill: var(--accent); }
+  .th:hover { background: #f6f2e8; }
+  #toast { background: #1f2a22; }
+  .tsug { background: #fff; }
+  #lock { background: var(--bg); }
+  .compose textarea { min-height: 46px; }
+  .ainote { font-size: 16px !important; line-height: 1.6; color: var(--muted); white-space: pre-line; padding: 18px 4px !important; }
+  .ainote b { color: var(--ink); }
+
+  .legend { flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; gap: 8px; padding: 8px 10px; font-size: 11.5px; justify-content: space-between; }
+  .doall { margin-top: 12px; width: 100%; background: var(--accent) !important; color: #fff; border: 0; padding: 11px; border-radius: 999px; }
+  .bub.pend { opacity: .7; font-style: italic; }
+  .copybox { margin: 10px 0 4px; background: #FCFAF4; border: 1px solid #e4dccb; border-radius: 14px; padding: 12px 14px; }
+  .copybox .ct { white-space: pre-wrap; }
+  .copyb { margin-top: 10px; background: var(--accent) !important; color: #fff; border: 0; padding: 8px 18px; border-radius: 999px; font-weight: 600; }
+  .tadd { display: flex; gap: 8px; margin: 0 0 8px; }
+  .tadd input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px; font-size: 16px; background: #fff; }
+  .tadd button { border-radius: 999px; padding: 10px 16px; font-weight: 700; background: var(--ink); color: #fff; border: 0; }
+  .tadd button:disabled { opacity: .6; }
+  #pgMsg { position: relative; overflow: hidden; }
+  #mThread { position: absolute; inset: 0; z-index: 5; background: var(--bg); will-change: transform; }
+  #mThread, .page.ovl { box-shadow: -6px 0 24px rgba(0,0,0,.10); }
+  .page.ovl { position: fixed; top: 0; left: 0; right: 0; bottom: var(--navh, 60px); z-index: 30; background: var(--bg); will-change: transform; box-shadow: 6px 0 24px rgba(0,0,0,.12); }
+  #mList, #pgMsg .ptitle { will-change: transform; }
+  #mThread, #mThread .tscroll, #mThread .thead, #mThread .compose, #dBody { touch-action: pan-y; }
+  #mThread .thead { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); flex: none; }
+  #mThread .thead .tn { font-size: 21px; font-weight: 800; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38%; flex: none; }
+  #mThread .thead .ts { flex: 1; min-width: 0; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mThread .thead .plat { flex: none; text-decoration: none; font-weight: 700; padding: 6px 11px; font-size: 13px; color: inherit; }
+  #wrap { overscroll-behavior-x: none; }
+  .corner { display: flex; align-items: center; justify-content: center; }
+  .corner select { font-size: 12px; font-weight: 700; padding: 6px 4px; border-radius: 10px; width: calc(100% - 12px); max-width: 120px; background: #fff; }
+  header h1 { cursor: pointer; }
+  #doorsBox { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 24px; max-width: 720px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+  #doorsBox h3 { font-size: 18px; font-weight: 800; margin: 22px 0 10px; }
+  #doorsBox .drow { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 14px !important; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  #doorsBox .drow small { display: block; margin-top: 2px; }
+  #doorsBox .dbtn[data-id] { min-width: 96px; padding: 12px 18px; font-size: 16px; }
+  #doorsBox .note { color: var(--muted); font-size: 13px; margin: 14px 2px; }
+  #mThread .answ { flex-wrap: wrap; }
+  #mThread .info { border-bottom: 0; padding-bottom: 2px; }
+  #mThread .answ .plat { text-decoration: none; color: inherit; font-weight: 700; white-space: nowrap; margin-left: auto; padding: 6px 12px; font-size: 13px; }
+  #doorsBox .drow small.on { color: #0b8043; }
+  #doorsBox .drow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+  #doorsBox .drow b { display: block; font-size: 16px; } #doorsBox .drow small { color: var(--muted); font-size: 13px; }
+  .dbtn { background: var(--accent); color: #fff; border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 700; min-width: 96px; }
+  .dbtn.armed { background: #b8860b; } .dbtn:disabled { opacity: .45; }
+  #ewlConnect { margin-top: 10px; }
+  .dlogh { margin: 16px 0 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .dlog { font-size: 13px; color: var(--muted); padding: 2px 0; }
+  .dlink { width: 100%; margin-top: 14px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 12px; font-weight: 700; color: var(--accent); }
+</style>
+</head>
+<body>
+<section class="page on" id="pgCal">
+<header>
+  <button class="icon" id="prev" title="Atrás"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <h1 id="title" title="Ir a hoy">Reservas</h1>
+  <button class="icon" id="next" title="Adelante"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+  <span class="spacer"></span>
+  <span id="status"></span>
+  <button class="icon" id="reload" title="Actualizar">↻</button>
+</header>
+<div id="wrap"><div id="grid"></div></div>
+</section>
+<div id="pinData" data-pin="" hidden></div>
+<div id="lock"><h2>Reservas</h2><div style="color:var(--muted)">Escribe el PIN</div>
+  <input id="pinIn" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12">
+  <button id="pinGo">Entrar</button><div id="lockMsg"></div></div>
+<section class="page" id="pgDay"><div id="day" class="page on">
+  <div class="dhead">
+    <button class="icon" id="dPrev" title="Día anterior"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="dtitle"><small id="dWhen">Mañana</small><b id="dDate"></b></div>
+    <button class="icon" id="dNext" title="Día siguiente"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+    <button class="icon" id="dReload" title="Actualizar">↻</button>
+  </div>
+  <div id="dBody"><div id="dList"></div><div id="tasks"></div></div>
+</div></section>
+<section class="page" id="pgMsg">
+  <div class="ptitle"><button class="icon" id="mBack" title="Volver" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h1 id="mTitle">Mensajes</h1><span id="mStatus" style="font-size:12px;color:var(--muted)"></span><button class="icon" id="mReload" title="Actualizar">↻</button></div>
+  <div id="mList"></div>
+  <div id="mThread"></div>
+</section>
+<section class="page" id="pgDoor">
+  <div class="ptitle"><h1>Puertas</h1><button class="icon" id="doorReload" title="Actualizar">↻</button></div>
+  <div id="doorsBox"></div>
+</section>
+<section class="page" id="pgPri">
+  <div class="ptitle"><h1>Reservar</h1></div>
+  <div id="pForm">
+    <label for="pRoom">Habitación</label><select id="pRoom"></select>
+    <div class="two"><div><label for="pIn">Llegada</label><input type="date" id="pIn"></div><div><label for="pOutD">Salida</label><input type="date" id="pOutD"></div></div>
+    <label>Huéspedes</label><div class="seg" id="pG"><button data-g="1" class="on">1</button><button data-g="2">2</button><button data-g="3">3</button><button data-g="4">4</button></div>
+    <button id="pGo">Calcular precio</button>
+    <div id="pOut"></div>
+    <div id="bForm" class="pbox" style="margin-top:16px">
+      <b>Crear reserva directa</b>
+      <label for="bName">Nombre del huésped</label><input id="bName" autocomplete="off">
+      <div class="two"><div><label for="bPrice">Precio total (€)</label><input id="bPrice" inputmode="decimal"></div><div></div></div>
+      <label for="bNote">Nota (teléfono, pagado, etc.)</label><input id="bNote" autocomplete="off">
+      <button id="bGo" style="width:100%;margin-top:14px;background:var(--ink);color:#fff;border:0;padding:12px;font-weight:700">Crear reserva</button>
+      <div id="bMsg" style="margin-top:10px;font-size:14px"></div>
+    </div>
+  </div>
+</section>
+<section class="page" id="pgAi">
+  <div class="ptitle"><h1>Asistente</h1><span id="aStatus" style="font-size:12px;color:var(--muted)"></span><button id="aNew" style="font-size:12px;padding:5px 10px">Nueva</button></div>
+  <div id="aLog"></div>
+  <div id="aBar"><textarea id="aIn" rows="1" placeholder="Mensaje"></textarea><button id="aMic" class="mic" title="Dictar" style="display:none"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span class="tm"></span></button><button id="aMicX" class="micx" title="Cancelar" style="display:none">✕</button><button id="aGo" class="btn-main">Enviar</button></div>
+</section>
+<div id="ptr"><svg viewBox="0 0 26 26"><g id="ptrG"><circle class="arc" cx="13" cy="13" r="9" stroke-dasharray="0 60" transform="rotate(-90 13 13)"/><path class="head" d="M12.2 -0.6 L17.2 4 L12.2 8.6z"/></g></svg></div>
+<nav id="nav">
+  <button data-t="cal" class="on"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="17" rx="3"/><path d="M16 2.5v4M8 2.5v4M3 10h18M12 13.5v5M9.5 16h5"/></svg><span>Calendario</span></button>
+  <button data-t="day"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v6M5.6 10.6l1.4 1.4M3 18h2M19 18h2M18.4 10.6 17 12M21 21.5H3M9 6l3-3 3 3M16 18a4 4 0 0 0-8 0"/></svg><span>Recap</span></button>
+  <button data-t="msg"><svg class="ic" viewBox="0 0 24 24"><path d="M20 15.5a2.5 2.5 0 0 1-2.5 2.5H8l-4.5 3.5V6A2.5 2.5 0 0 1 6 3.5h11.5A2.5 2.5 0 0 1 20 6z"/></svg><span>Mensajes</span></button>
+  <button data-t="door"><svg class="ic" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M14 9l2.5 2.5"/></svg><span>Puertas</span></button>
+  <button data-t="ai"><svg class="ic" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5v5M16 17h5"/></svg><span>Asistente</span></button>
+</nav>
+<div id="sheet"><button class="icon x" id="close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button><div id="sheetBody"></div></div>
+
+<script>
+let PIN = (document.getElementById('pinData').dataset.pin || '').replace(/[^0-9]/g, '');
+try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
+(function () {
+  const WD = ['dom.', 'lun.', 'mar.', 'mié.', 'jue.', 'vie.', 'sáb.'];
+  const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const D = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+  const iso = d => d.toISOString().slice(0, 10);
+  const add = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+  const diff = (a, b) => Math.round((D(b) - D(a)) / 864e5);
+  const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format(new Date());
+  const pretty = s => { const d = D(s); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`; };
+
+  let start = add(todayIso(), -2), span = 92, data = null;
+
+  function load() {
+    if (!PIN) return showLock('');   // never ask the server without a PIN (wrong tries lock everyone out)
+    $('status').textContent = 'Cargando…';
+    const from = add(start, -1), to = add(start, span + 1);
+    const ok = res => { res.from = from; res.to = to; data = res; render(); $('status').textContent = res.updated.slice(11, 16); $('status').title = 'Actualizado ' + res.updated.slice(11); if (tab === 'day') loadDay(); };
+    const fail = e => { if (pinError(e)) return; $('grid').innerHTML = `<div class="err">${esc(e && e.message || e)}</div>`; $('status').textContent = ''; };
+    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getData(PIN, from, to);
+    else if (window.PREVIEW) ok(window.PREVIEW(from, to));
+  }
+
+  function render() {
+    const css = getComputedStyle(document.documentElement);
+    const W = parseFloat(css.getPropertyValue('--day'));
+    const today = todayIso();
+    const days = Array.from({ length: span }, (_, i) => add(start, i));
+    const m0 = D(start);
+    $('title').textContent = MONTHS[m0.getUTCMonth()] + ' ' + m0.getUTCFullYear();
+
+    // rows: configured rooms, then any other room found in the events
+    const props = data.properties.map(p => ({ ...p, rooms: p.rooms.slice() }));
+    const known = new Set(props.flatMap(p => p.rooms));
+    const extra = [...new Set(data.events.map(e => e.room || 'Sin habitación'))].filter(r => !known.has(r)).sort();
+    if (extra.length) props.push({ name: 'Otros', color: '#5f6368', rooms: extra });
+    const colorOf = {}; props.forEach(p => p.rooms.forEach(r => colorOf[r] = p.color));
+
+
+    let h = '<div class="hrow"><div class="corner"><select id="span" title="Días visibles">' +
+      [[14, '2 sem'], [31, '1 mes'], [62, '2 mes'], [92, '3 mes'], [183, '6 mes'], [365, '12 mes']].map(([v, l]) => `<option value="${v}"${v === span ? ' selected' : ''}>${l}</option>`).join('') + '</select></div>';
+    days.forEach((d, i) => {
+      const dt = D(d), we = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
+      const month = (i === 0 || dt.getUTCDate() === 1) ? MONTHS[dt.getUTCMonth()].slice(0, 3) : '';
+      h += `<div class="day${d === today ? ' today' : ''}${dt.getUTCDate() === 1 ? ' first' : ''}${we ? ' we' : ''}">` +
+        `<div class="month">${month}</div><div class="wd">${WD[dt.getUTCDay()]}</div><div class="n">${dt.getUTCDate()}</div></div>`;
+    });
+    h += '</div>';
+
+    const laneW = span * W;
+    const end = add(start, span);
+    const nowX = diff(start, today) >= 0 && diff(start, today) < span ? diff(start, today) * W : -1;
+    const byRoom = {};
+    data.events.forEach((e, idx) => { e.idx = idx; (byRoom[e.room || 'Sin habitación'] ||= []).push(e); });
+
+    props.forEach(p => {
+      h += `<div class="prop-label" style="color:${p.color}"><i class="sw" style="background:${p.color}"></i>${esc(p.name)}</div>`;
+      p.rooms.forEach(r => {
+        h += `<div class="row"><div class="room"><b>${esc(r)}</b></div><div class="lane" style="width:${laneW}px">`;
+        days.forEach((d, i) => { const wd = D(d).getUTCDay(); h += `<div class="cell${wd === 0 || wd === 6 ? ' we' : ''}" style="left:${i * W + 2}px"></div>`; });
+        if (nowX >= 0) h += `<div class="nowline" style="left:${nowX + W / 2 - 1}px"></div>`;
+        (byRoom[r] || []).forEach(e => {
+          if (e.end <= start || e.start >= end) return;
+          // like Airbnb: the bar starts in the middle of the check-in day and ends in the middle of the check-out day
+          const cutl = e.start < start, cutr = e.end > end;
+          const x0 = cutl ? 0 : diff(start, e.start) * W + W / 2 + 2;
+          const x1 = cutr ? laneW : diff(start, e.end) * W + W / 2 - 2;
+          if (x1 - x0 < 6) return;
+          const nights = diff(e.start, e.end);
+          const tag = e.kind === 'airbnb' ? 'Airbnb' : e.kind === 'booking' ? 'Booking' : e.direct ? 'Directa' : '';
+          let label = e.label.replace(/^(airbnb|booking)\s*[·:\-–]?\s*/i, '') || (e.kind === 'booking' ? 'Reserva' : '');
+          if (e.kind === 'block') label = 'Bloqueado';
+          const style = e.kind === 'booking' ? `border-color:${colorOf[r]}` : `background:${colorOf[r] || '#5f6368'}`;
+          h += `<div class="bar ${e.kind}${cutl ? ' cutl' : ''}${cutr ? ' cutr' : ''}" data-i="${e.idx}" style="left:${x0}px;width:${x1 - x0}px;${style}" title="${esc(r + ' · ' + e.label + ' · ' + nights + ' noches')}">` +
+            (e.direct ? '<span class="star" title="Reserva por fuera">★</span>' : '') +
+            (tag && x1 - x0 > 130 ? `<span class="tag">${tag}</span>` : '') + `<span class="t">${esc(label)}</span></div>`;
+        });
+        h += '</div></div>';
+      });
+    });
+    $('grid').innerHTML = h;
+  }
+
+  function openSheet(e) {
+    const nights = diff(e.start, e.end);
+    const link = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">abrir en la plataforma</a>');
+    $('sheetBody').innerHTML = `<h2>${esc(e.label)}${e.direct ? '<span class="dtag">★ Por fuera</span>' : ''}</h2><div class="meta">${esc(e.room || 'Sin habitación')}</div>` +
+      `<div class="dates"><div><small>Llegada</small>${pretty(e.start)}</div><div><small>Salida</small>${pretty(e.end)}</div><div><small>Noches</small>${nights}</div></div>` +
+      `<div class="edit"><input id="newName" placeholder="Nombre del huésped" value="${esc(editable(e))}"><button id="saveName">Guardar</button></div><div class="msg" id="nameMsg"></div>` +
+      (e.desc ? `<pre>${link(e.desc)}</pre>` : '') +
+      (/^(Bentagache|Raymond)\b/.test(e.room || '') && e.kind !== 'block' ? '<button class="dlink" id="doorLnk">Copiar enlace de puertas para el huésped</button><div class="msg" id="doorMsg"></div>' : '') +
+      (e.direct ? '<button class="del" id="delBk">Eliminar reserva</button><div id="delBox"></div>' : '');
+    if (!$('sheet').classList.contains('open')) { navPush(); sheetPushed = true; }
+    $('sheet').classList.add('open');
+    if ($('doorLnk')) $('doorLnk').onclick = () => {
+      $('doorMsg').textContent = 'Creando enlace…';
+      run('doorLink', e.id).then(r => {
+        const done = () => { $('doorMsg').textContent = '✓ Copiado. Abre: ' + r.doors.join(', ') + ', del ' + pretty(e.start) + ' (00:00) al ' + pretty(e.end) + ' (13:00).'; };
+        (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(done).catch(() => { $('doorMsg').innerHTML = 'Cópialo: <input style="width:100%" readonly value="' + esc(r.url) + '" onclick="this.select()">'; });
+      }).catch(err => { if (!pinError(err)) $('doorMsg').textContent = err.message || String(err); });
+    };
+    if (e.direct) $('delBk').onclick = () => {
+      $('delBk').style.display = 'none';
+      $('delBox').innerHTML = `<div class="confirm"><b>¿Eliminar la reserva de ${esc(editable(e) || e.label)}?</b>` +
+        `<div style="font-size:13px;color:#444;margin-top:4px">${esc(e.room)} · ${pretty(e.start)} → ${pretty(e.end)}. No se puede deshacer.` +
+        (e.own ? ' Las fechas se volverán a abrir en Airbnb y Booking en unas horas.' : ' Ojo: si estaba bloqueada en Airbnb, allí sigue bloqueada; desbloquéala en Airbnb.') + `</div>` +
+        `<div class="btns"><button id="delNo">Cancelar</button><button id="delYes" style="background:#b3261e;color:#fff;border:0;font-weight:700">Sí, eliminar</button></div><div class="msg" id="delMsg"></div></div>`;
+      $('delNo').onclick = () => { $('delBox').innerHTML = ''; $('delBk').style.display = ''; };
+      $('delYes').onclick = () => {
+        if (!(window.google && google.script && google.script.run)) { $('delMsg').textContent = 'Solo funciona en la página publicada.'; return; }
+        $('delYes').disabled = true; $('delMsg').textContent = 'Eliminando…';
+        google.script.run
+          .withSuccessHandler(() => { closeSheet(); dayCache = {}; load(); })
+          .withFailureHandler(err => { if (pinError(err)) return; $('delYes').disabled = false; $('delMsg').textContent = (err && err.message) || String(err); })
+          .deleteBooking(PIN, e.id);
+      };
+    };
+    const save = () => {
+      const name = $('newName').value.trim();
+      if (!name) { $('nameMsg').textContent = 'Escribe un nombre.'; return; }
+      if (!(window.google && google.script && google.script.run)) { $('nameMsg').textContent = 'Solo funciona en la página publicada.'; return; }
+      $('saveName').disabled = true; $('nameMsg').textContent = 'Guardando…';
+      google.script.run
+        .withSuccessHandler(() => { $('nameMsg').textContent = 'Guardado.'; closeSheet(); dayCache = {}; load(); })
+        .withFailureHandler(err => { if (pinError(err)) return; $('saveName').disabled = false; $('nameMsg').textContent = (err && err.message) || String(err); })
+        .renameEvent(PIN, e.id, name);
+    };
+    $('saveName').onclick = save;
+    $('newName').onkeydown = k => { if (k.key === 'Enter') save(); };
+  }
+
+  // name the user can edit: without "Airbnb ·"/"Booking", empty for blocks and HM codes
+  function editable(e) {
+    if (e.kind === 'block') return '';
+    const n = e.label.replace(/^(airbnb|booking)\s*[·:\-–]?\s*/i, '');
+    return /^HM[A-Z0-9]{6,}$/i.test(n) ? '' : n;
+  }
+
+  // ---- side panel: check-outs and check-ins of one day (default: tomorrow) ----
+  let dayIso = add(todayIso(), 1), dayCache = {};
+  const rank = {}; let rk = 0;
+  function loadDay() {
+    if (!PIN) return showLock('');
+    const d = D(dayIso), t = todayIso(), off = diff(t, dayIso);
+    $('dWhen').textContent = off === 0 ? 'Hoy' : off === 1 ? 'Mañana' : off === -1 ? 'Ayer' : (off > 0 ? 'Dentro de ' + off + ' días' : 'Hace ' + -off + ' días');
+    $('dDate').textContent = `${WD[d.getUTCDay()].replace('.', '')} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+    // use what is already loaded (main view or an earlier visit); only the ↻ button fetches again
+    if (data && add(dayIso, -1) >= data.from && add(dayIso, 1) <= data.to) return renderDay(data);
+    if (dayCache[dayIso]) return renderDay(dayCache[dayIso]);
+    $('dList').innerHTML = '<div class="none">Cargando…</div>';
+    const want = dayIso;
+    const ok = res => { dayCache[want] = res; if (want === dayIso) renderDay(res); };
+    const fail = e => { if (pinError(e)) return; $('dList').innerHTML = `<div class="err">${esc(e && e.message || e)}</div>`; };
+    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getData(PIN, add(dayIso, -1), add(dayIso, 1));
+    else if (window.PREVIEW) ok(window.PREVIEW(add(dayIso, -1), add(dayIso, 1)));
+  }
+  function renderDay(res) {
+    const colorOf = {};
+    res.properties.forEach(p => p.rooms.forEach(r => { colorOf[r] = p.color; if (!(r in rank)) rank[r] = rk++; }));
+    const order = (a, b) => (a.kind === 'block') - (b.kind === 'block') || ((rank[a.room] ?? 999) - (rank[b.room] ?? 999)) || a.room.localeCompare(b.room);
+    const outs = res.events.filter(e => e.end === dayIso).sort(order);
+    const ins = res.events.filter(e => e.start === dayIso).sort(order);
+    const inRooms = new Set(ins.filter(e => e.kind !== 'block').map(e => e.room));
+    const outRooms = new Set(outs.filter(e => e.kind !== 'block').map(e => e.room));
+    const name = e => e.kind === 'block' ? 'Bloqueado – ¿reserva directa?' : (e.label.replace(/^(airbnb|booking)\s*[·:\-–]?\s*/i, '') || 'Reserva');
+    const plat = e => e.kind === 'airbnb' ? 'Airbnb' : e.kind === 'booking' ? 'Booking' : e.kind === 'block' ? '' : e.direct ? '★ Por fuera' : '';
+    const item = (e, i, isOut) => {
+      const n = diff(e.start, e.end);
+      const turn = e.kind !== 'block' && (isOut ? inRooms.has(e.room) : outRooms.has(e.room));
+      const sub = [plat(e), n + (n === 1 ? ' noche' : ' noches'), isOut ? 'llegó ' + pretty(e.start) : 'sale ' + pretty(e.end)].filter(Boolean).join(' · ');
+      return `<div class="it ${e.kind}" data-l="${isOut ? 'o' : 'i'}${i}"><i class="sw${e.kind === 'block' ? ' block' : ''}" style="${e.kind === 'block' ? '' : 'background:' + (colorOf[e.room] || '#5f6368')}"></i>` +
+        `<div><div><b>${esc(e.room || 'Sin habitación')}</b> · <span class="who">${esc(name(e))}</span></div><div class="sub">${esc(sub)}</div>` +
+        (turn ? `<div class="turn">${isOut ? 'Entra otro huésped el mismo día' : 'Sale otro huésped el mismo día'}</div>` : '') + '</div></div>';
+    };
+    const sec = (title, list, isOut) => `<h3>${title}<span class="n">${list.filter(e => e.kind !== 'block').length}</span></h3>` +
+      (list.length ? list.map((e, i) => item(e, i, isOut)).join('') : '<div class="none">Ninguna</div>');
+    $('dList').innerHTML = sec('Salidas (check-out)', outs, true) + sec('Llegadas (check-in)', ins, false);
+    $('dList').querySelectorAll('.it').forEach(el => el.onclick = () => {
+      const l = el.dataset.l; openSheet((l[0] === 'o' ? outs : ins)[+l.slice(1)]);
+    });
+  }
+  $('dReload').onclick = () => { dayCache = {}; data = null; tasks = null; load(); loadDay(); loadTasks(); };
+  $('dPrev').onclick = () => { dayIso = add(dayIso, -1); loadDay(); };
+  $('dNext').onclick = () => { dayIso = add(dayIso, 1); loadDay(); };
+  document.addEventListener('keydown', k => { if (k.key === 'Escape') closeSheet(); });
+
+  // ---- tasks (Google Tasks "AlbusHouse", read-only) ----
+  let tasks = null;
+  function loadTasks() {
+    if (!PIN) return;
+    if (tasks) return renderTasks();
+    $('tasks').innerHTML = '<h3>Tareas pendientes</h3><div class="none">Cargando…</div>';
+    const ok = res => { tasks = res; renderTasks(); };
+    const fail = e => { if (pinError(e)) return; $('tasks').innerHTML = `<h3>Tareas pendientes</h3><div class="err" style="padding:8px 0">${esc(e && e.message || e)}</div>`; };
+    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getTasks(PIN);
+    else if (window.PREVIEW_TASKS) ok(window.PREVIEW_TASKS());
+  }
+  function renderTasks() {
+    const t = tasks.tasks || [];
+    const typed = $('tNew') ? $('tNew').value : '';
+    $('tasks').innerHTML = `<h3>Tareas pendientes<span class="n">${t.length}</span></h3>` +
+      `<div class="tadd"><input id="tNew" placeholder="Nueva tarea…" enterkeyhint="done" autocomplete="off"><button id="tAdd">Añadir</button></div>` +
+      (tasks.missing ? '<div class="none">No se encuentra la lista «AlbusHouse».</div>' :
+       t.length ? t.map((x, i) => `<div class="tk" data-i="${i}"><button class="chk" aria-label="Marcar como hecha"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></button>` +
+         `<div class="tx"><b>${esc(x.title)}</b>${x.notes ? `<div>${esc(x.notes)}</div>` : ''}</div></div>`).join('') : '<div class="none">Nada pendiente.</div>');
+    $('tNew').value = typed;
+    const addNew = () => {
+      const title = $('tNew').value.trim(); if (!title) { $('tNew').focus(); return; }
+      $('tAdd').disabled = true; $('tAdd').textContent = 'Añadiendo…';
+      run('addTask', title, '', '').then(() => { $('tNew').value = ''; tasks = null; loadTasks(); toast('Tarea añadida'); })
+        .catch(e => { $('tAdd').disabled = false; $('tAdd').textContent = 'Añadir'; if (!pinError(e)) toast(e.message || String(e)); });
+    };
+    $('tAdd').onclick = addNew;
+    $('tNew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addNew(); } };
+    $('tasks').querySelectorAll('.tk').forEach(el => el.querySelector('.chk').onclick = () => {
+      const task = t[+el.dataset.i];
+      if (!task || el.classList.contains('done')) return;
+      el.classList.add('done');
+      run('completeTask', task.id, false).then(() => {
+        setTimeout(() => { el.classList.add('gone'); setTimeout(() => { tasks.tasks = tasks.tasks.filter(x => x !== task); renderTasks(); }, 260); }, 700);
+        toast('Tarea completada', 'Deshacer', () => run('completeTask', task.id, true).then(() => { tasks = null; loadTasks(); }).catch(e => { if (!pinError(e)) toast(e.message || String(e)); }));
+      }).catch(e => { el.classList.remove('done'); if (!pinError(e)) toast(e.message || String(e)); });
+    });
+  }
+  // aviso pequeño abajo (con botón opcional, p. ej. "Deshacer")
+  let toastT = 0;
+  function toast(text, btn, fn) {
+    let el = $('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+    el.innerHTML = `<span>${esc(text)}</span>` + (btn ? `<button>${esc(btn)}</button>` : '');
+    if (btn) el.querySelector('button').onclick = () => { el.classList.remove('on'); fn(); };
+    el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 5000);
+  }
+
+  // ---- messages (Gmail, read-only) ----
+  let msgs = null, openKey = '';
+  const drafts = {}, draftTasks = {};
+  // llamada al servidor como promesa (en la vista previa local: window.PREVIEW_SRV)
+  function run(fn, ...args) {
+    return new Promise((res, rej) => {
+      if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](PIN, ...args);
+      else if (window.PREVIEW_SRV && PREVIEW_SRV[fn]) setTimeout(() => { try { res(PREVIEW_SRV[fn](...args)); } catch (e) { rej(e); } }, 300);
+      else rej(new Error('Solo funciona en la página publicada.'));
+    });
+  }
+  // trabajo de IA: se pone en cola en el servidor y lo resuelve el PC; aquí se espera el resultado
+  function aiRun(fn, args, status) {
+    return run(fn, ...args).then(j => new Promise((res, rej) => {
+      const t0 = Date.now();
+      if (!j.online) status('El PC de la IA no responde (¿apagado?). Esperando…');
+      const tick = () => run('aiJob', j.id).then(r => {
+        if (r.status === 'done') return res(r.text);
+        if (r.status === 'error') return rej(new Error(r.error || 'Error de la IA'));
+        if (Date.now() - t0 > 180000) return rej(new Error(r.online ? 'La IA tarda demasiado. Inténtalo otra vez.' : 'El PC de la IA está apagado o sin conexión.'));
+        if (!r.online && Date.now() - t0 > 30000) return rej(new Error('El PC de la IA está apagado o sin conexión.'));
+        status(r.status === 'running' ? 'La IA está escribiendo…' : r.online ? 'En cola…' : 'El PC de la IA no responde (¿apagado?). Esperando…');
+        setTimeout(tick, 1500);
+      }).catch(rej);
+      setTimeout(tick, 1200);
+    }));
+  }
+  const AV = { airbnb: '#ff385c', booking: '#003b95' };
+  const when = ms => {
+    const d = new Date(ms), t = todayIso(), di = new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format(d);
+    const hm = new Intl.DateTimeFormat('es-ES', { timeZone: 'Atlantic/Canary', hour: '2-digit', minute: '2-digit' }).format(d);
+    return di === t ? hm : di === add(t, -1) ? 'ayer ' + hm : pretty(di) + ' ' + hm;
+  };
+  function loadMsgs(force) {
+    if (!PIN) return showLock('');
+    if (msgs && !force) return renderMsgs();
+    $('mStatus').textContent = 'Cargando…';
+    if (!msgs) $('mList').innerHTML = '<div class="note">Cargando mensajes…</div>';
+    const ok = res => { msgs = res; $('mStatus').textContent = 'Actualizado ' + res.updated; renderMsgs(); };
+    const fail = e => { if (pinError(e)) return; $('mStatus').textContent = ''; $('mList').innerHTML = `<div class="err">${esc(e && e.message || e)}</div>`; };
+    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getMessages(PIN);
+    else if (window.PREVIEW_MSGS) ok(window.PREVIEW_MSGS());
+  }
+  function stay(t) {
+    return [t.room || t.listing, t.checkin && t.checkout ? pretty(t.checkin) + ' → ' + pretty(t.checkout) : ''].filter(Boolean).join(' · ');
+  }
+  let msgBusy = '', msgLate = false, shownKey = '';   // msgBusy: el chat se está moviendo (in / drag / out); no se redibuja hasta que pare
+  function renderMsgs() {
+    if (msgBusy) { msgLate = true; return; }
+    renderList();
+    if (openKey) renderThread(); else $('mThread').classList.remove('on');
+  }
+  function renderList() {
+    const th = msgs.threads;
+    $('mList').innerHTML = (th.length ? th.map(t => {
+      const last = t.messages[t.messages.length - 1];
+      return `<div class="th${t.answered ? '' : ' unans'}" data-k="${esc(t.key)}"><div class="av" style="background:${AV[t.platform]}">${esc((t.guest || '?').charAt(0).toUpperCase())}</div>` +
+        `<div class="mid"><div class="top"><b>${esc(t.guest || 'Huésped')}</b><small>${esc(when(t.last))}</small></div>` +
+        `<div class="sub"><span class="ptag ${t.platform}">${t.platform === 'airbnb' ? 'Airbnb' : 'Booking'}</span>${t.answered ? '<span class="st ok">✓ Contestado</span>' : '<span class="st no">Sin contestar</span>'} ${esc(stay(t))}</div>` +
+        `<div class="prev">${last.me ? 'Tú: ' : ''}${esc(last.text.replace(/\s+/g, ' '))}</div></div></div>`;
+    }).join('') : '<div class="note">No hay mensajes en los últimos 45 días.</div>') +
+      '<div class="note">Mensajes de huéspedes que llegan al correo de albushouselp (últimos 45 días). Salen tus respuestas enviadas desde esta app; las escritas en Airbnb o Booking no: marca esas conversaciones como contestadas.</div>' +
+      (msgs.diag && msgs.diag.pending ? `<div class="note">Faltan ${msgs.diag.pending} correos por leer: pulsa ↻ en un minuto.</div>` : '') +
+      (msgs.diag && (!th.length || msgs.diag.errors) ? `<div class="note" id="mDiag">Diagnóstico: ${msgs.diag.listed} correos encontrados, ${msgs.diag.parsed + msgs.diag.cached} leídos, ${msgs.diag.skipped} descartados, ${msgs.diag.errors} errores${msgs.diag.firstError ? ' · ' + esc(msgs.diag.firstError) : ''}</div>` : '');
+    $('mList').querySelectorAll('.th').forEach(el => el.onclick = () => { navPush(); openKey = el.dataset.k; renderThread(); slideInThread(); });
+  }
+  function renderThread() {
+    const t = msgs.threads.find(x => x.key === openKey);
+    if (!t) { openKey = ''; return renderMsgs(); }
+    const old = $('mScroll'), keep = old && shownKey === t.key && $('mThread').classList.contains('on') && old.scrollHeight - old.scrollTop - old.clientHeight > 40 ? old.scrollTop : -1;
+    shownKey = t.key;
+    $('mThread').classList.add('on');
+    $('mThread').innerHTML = `<div class="thead"><button class="icon" id="tBack" title="Volver"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>` +
+      `<b class="tn">${esc(t.guest || 'Huésped')}</b><small class="ts">${esc(t.room || t.listing || '')}${t.checkin && t.checkout ? '<br>' + esc((pretty(t.checkin) + ' → ' + pretty(t.checkout)).replace(/(lun|mar|mié|jue|vie|sáb|dom)\. /g, '')) : ''}</small>` +
+      `<a class="ptag ${t.platform} plat" href="${esc(t.link)}" target="_blank" rel="noopener" title="Abrir la conversación en ${t.platform === 'airbnb' ? 'Airbnb' : 'Booking'}">${t.platform === 'airbnb' ? 'Airbnb' : 'Booking'} ↗</a></div>` +
+      '<div class="tscroll" id="mScroll"><div class="bubbles">' + t.messages.map(m => `<div class="bub${m.me ? ' me' : ''}">${esc(m.text)}` +
+        (m.orig ? `<details><summary>Traducido del ${esc(m.langName)} · ver original</summary>${esc(m.orig)}</details>` : '') +
+        `<small>${m.me ? 'Tú · ' : ''}${esc(when(m.date))}</small></div>`).join('') + '</div></div>' +
+      (t.canReply ? `<div class="compose"><textarea id="cText" rows="1" placeholder="Mensaje">${esc(drafts[t.key] || '')}</textarea>` +
+        `<div id="cTasks"></div>` +
+        `<div class="cmsg" id="cMsg"></div>` +
+        `<div class="crow"><input id="cHint" placeholder="Instrucciones IA"><button id="cDraft" title="Borrador IA"><svg class="ic" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5v5M16 17h5"/></svg>Borrador</button><button id="cSend" class="btn-send">Enviar</button></div></div>`
+       : '<div class="note">Esta conversación no tiene dirección de respuesta por correo: contesta en la plataforma.</div>');
+    const sc = $('mScroll'); sc.scrollTop = keep >= 0 ? keep : sc.scrollHeight;   // al actualizarse no pierde por dónde ibas leyendo
+    $('tBack').onclick = () => closeThread();
+    const mark = on => run('setAnswered', openKey, on, t.messages.filter(x => !x.me).pop().date)
+      .then(() => { t.answered = on; t.markedAnswered = on; renderThread(); }).catch(e => { if (!pinError(e)) alert(e.message || e); });
+    if ($('mMark')) $('mMark').onclick = () => mark(true);
+    if ($('mUnmark')) $('mUnmark').onclick = () => mark(false);
+    if (!t.canReply) return;
+    showDraftTasks(t.key);
+    $('cText').oninput = () => { drafts[t.key] = $('cText').value; resetSend(); fitBox($('cText')); };
+    fitBox($('cText'));
+    $('cDraft').onclick = () => {
+      const key = t.key;
+      $('cDraft').disabled = true; $('cMsg').textContent = 'La IA está escribiendo…';
+      aiRun('requestDraft', [key, $('cHint').value.trim()], s => { if (openKey === key) $('cMsg').textContent = s; })
+        .then(text => {
+          const parts = text.split(/\n?-{3}TAREAS-{3}\n?/);
+          drafts[key] = parts[0].trim();
+          draftTasks[key] = (parts[1] || '').split('\n').map(l => l.trim()).filter(Boolean);
+          if (openKey === key) { $('cText').value = drafts[key]; fitBox($('cText')); showDraftTasks(key); $('cMsg').textContent = 'Borrador listo. Revísalo y pulsa Enviar.'; $('cDraft').disabled = false; resetSend(); }
+        })
+        .catch(e => { if (openKey === key && !pinError(e)) { $('cMsg').textContent = e.message || String(e); $('cDraft').disabled = false; } });
+    };
+    $('cSend').onclick = () => {
+      const text = $('cText').value.trim();
+      if (!text) { $('cMsg').textContent = 'El mensaje está vacío.'; return; }
+      if (!$('cSend').classList.contains('sure')) { $('cSend').classList.add('sure'); $('cSend').textContent = 'Pulsa otra vez para enviar a ' + (t.guest || 'huésped').split(' ')[0]; $('cMsg').textContent = 'Revisa el texto: se enviará tal cual por ' + (t.platform === 'airbnb' ? 'Airbnb' : 'Booking') + '.'; return; }
+      $('cSend').disabled = true; $('cMsg').textContent = 'Enviando…';
+      run('sendReply', t.key, text).then(r => {
+        t.messages.push({ id: r.id, date: r.date, text: text, me: true });
+        t.answered = true; t.markedAnswered = false; t.last = r.date;
+        delete drafts[t.key]; delete draftTasks[t.key];
+        if (openKey === t.key) shownKey = '';   // baja hasta el mensaje recién enviado
+        renderMsgs(); if (openKey === t.key && $('cMsg')) { $('cMsg').textContent = '✓ Enviado por ' + (t.platform === 'airbnb' ? 'Airbnb' : 'Booking') + '.'; $('mScroll').scrollTop = $('mScroll').scrollHeight; }
+      }).catch(e => { $('cSend').disabled = false; resetSend(); if (!pinError(e)) $('cMsg').textContent = e.message || String(e); });
+    };
+  }
+  // La caja de texto crece con el texto: hasta ~45 % del alto visible (60 % con el teclado abierto); luego scroll dentro.
+  function fitBox(el) {
+    if (!el) return;
+    const vh = (window.visualViewport ? visualViewport.height : innerHeight);
+    const max = Math.max(110, Math.round(vh * (document.body.classList.contains('typing') ? 0.5 : el.id === 'cText' ? 0.36 : 0.45)));
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight + 2, max) + 'px';
+  }
+  function keepCaret() { const el = document.activeElement; if (el && el.tagName === 'TEXTAREA') { fitBox(el); const sc = $('mScroll'); if (sc && el.id === 'cText') sc.scrollTop = sc.scrollHeight; } }
+  const isField = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(el.type)));
+  // "typing" = hay un campo con foco Y el teclado está abierto (la flecha atrás de Android cierra el teclado sin quitar el foco)
+  let fullH = 0;
+  const viewH = () => Math.min(innerHeight, window.visualViewport ? visualViewport.height : innerHeight);
+  function syncTyping() {
+    const h = viewH();
+    if (h > fullH) fullH = h;
+    const kb = h < fullH * 0.8;
+    const on = isField(document.activeElement) && (kb || !matchMedia('(pointer: coarse)').matches);
+    if (on !== document.body.classList.contains('typing')) { document.body.classList.toggle('typing', on); fitBox($('cText')); fitBox($('aIn')); keepCaret(); if (!on && window.flushRefresh) setTimeout(flushRefresh, 300); }
+  }
+  addEventListener('orientationchange', () => { fullH = 0; });
+  document.addEventListener('focusin', e => { if (isField(e.target)) { setTimeout(syncTyping, 350); setTimeout(keepCaret, 400); } });
+  document.addEventListener('focusout', () => setTimeout(syncTyping, 150));
+  addEventListener('resize', () => setTimeout(syncTyping, 50));
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(syncTyping, 50));
+  function resetSend() { const b = $('cSend'); if (b) { b.classList.remove('sure'); b.textContent = 'Enviar'; } }
+  function showDraftTasks(key) {
+    const box = $('cTasks'); if (!box) return;
+    box.innerHTML = (draftTasks[key] || []).map((l, i) => { const [title, notes] = l.split('|').map(x => (x || '').trim());
+      return `<div class="tsug"><span>${esc(title)}${notes ? `<br><small style="color:var(--muted)">${esc(notes)}</small>` : ''}</span><button data-i="${i}">Añadir tarea</button></div>`; }).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const [title, notes] = draftTasks[key][+b.dataset.i].split('|').map(x => (x || '').trim());
+      b.disabled = true; b.textContent = 'Añadiendo…';
+      run('addTask', title, notes || '', '').then(() => { b.textContent = '✓ Añadida'; }).catch(e => { b.disabled = false; b.textContent = 'Añadir tarea'; if (!pinError(e)) alert(e.message || e); });
+    });
+  }
+  $('mBack').onclick = () => closeThread();
+  $('mReload').onclick = () => loadMsgs(true);
+
+  // ---- direct price (public Airbnb price × 0.85, rounded up to 5 €) ----
+  let pGuests = 1, pRooms = null;
+  const eur = n => (Math.round(n * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+  function loadPriceRooms() {
+    if (!$('pIn').value) { $('pIn').value = add(todayIso(), 1); $('pOutD').value = add(todayIso(), 3); }
+    if (pRooms || !PIN) return;
+    const ok = rooms => { pRooms = rooms; let last = ''; try { last = localStorage.getItem('albusPriceRoom') || ''; } catch (e) {}
+      $('pRoom').innerHTML = rooms.all.map(r => `<option${r === last ? ' selected' : ''}>${esc(r)}</option>`).join(''); syncPriceBtn(); };
+    const fail = e => { if (!pinError(e)) $('pOut').innerHTML = `<div class="err" style="padding:0">${esc(e && e.message || e)}</div>`; };
+    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getPriceRooms(PIN);
+    else if (window.PREVIEW_PRICE) ok({ all: ['Sevilla 1', 'Raymond 1', 'Sol 3', 'Albareda'], priced: ['Sevilla 1', 'Raymond 1', 'Sol 3'] });
+  }
+  function syncPriceBtn() {
+    const can = pRooms && pRooms.priced.indexOf($('pRoom').value) >= 0;
+    $('pGo').disabled = !can; $('pGo').textContent = can ? 'Calcular precio' : 'Sin anuncio de Airbnb: pon el precio a mano';
+  }
+  $('pRoom').onchange = () => { syncPriceBtn(); $('pOut').innerHTML = ''; };
+  function createBk(force) {
+    const b = { room: $('pRoom').value, checkIn: $('pIn').value, checkOut: $('pOutD').value, guests: pGuests,
+      name: $('bName').value.trim(), price: $('bPrice').value.trim(), note: $('bNote').value.trim() };
+    if (!b.name) { $('bMsg').innerHTML = '<span style="color:#b3261e">Escribe el nombre del huésped.</span>'; return; }
+    if (!b.checkIn || !b.checkOut || b.checkOut <= b.checkIn) { $('bMsg').innerHTML = '<span style="color:#b3261e">Revisa las fechas.</span>'; return; }
+    $('bGo').disabled = true; $('bMsg').textContent = 'Comprobando el calendario…';
+    const ok = r => {
+      $('bGo').disabled = false;
+      if (!r.created) {
+        $('bMsg').innerHTML = '<div style="color:#b3261e;font-weight:600">Ojo: esas fechas chocan con:</div>' +
+          r.clashes.map(c => `<div>${esc(c.title)} · ${pretty(c.start)} → ${pretty(c.end)}</div>`).join('') +
+          '<button id="bForce" style="margin-top:8px">Crear igualmente</button>';
+        $('bForce').onclick = () => createBk(true);
+        return;
+      }
+      $('bMsg').innerHTML = `<span style="color:#0b8043;font-weight:700">✓ Reserva creada:</span> ${esc(b.room)} · ${esc(b.name)} · ${pretty(b.checkIn)} → ${pretty(b.checkOut)}`;
+      $('bName').value = ''; $('bNote').value = ''; $('bPrice').value = '';
+      data = null; dayCache = {}; load();
+    };
+    const fail = e => { $('bGo').disabled = false; if (!pinError(e)) $('bMsg').innerHTML = `<span style="color:#b3261e">${esc(e && e.message || e)}</span>`; };
+    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).createBooking(PIN, b, !!force);
+    else ok(force ? { created: true } : { created: false, clashes: [{ title: '[Raymond 1] Airbnb · Prueba', start: b.checkIn, end: b.checkOut }] });
+  }
+  $('bGo').onclick = () => createBk(false);
+  $('pG').querySelectorAll('button').forEach(b => b.onclick = () => { pGuests = +b.dataset.g; $('pG').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('pIn').onchange = () => { if ($('pOutD').value <= $('pIn').value) $('pOutD').value = add($('pIn').value, 1); };
+  $('pGo').onclick = () => {
+    const room = $('pRoom').value, ci = $('pIn').value, co = $('pOutD').value;
+    if (!room || !ci || !co || co <= ci) { $('pOut').innerHTML = '<div class="err" style="padding:0">Revisa las fechas.</div>'; return; }
+    try { localStorage.setItem('albusPriceRoom', room); } catch (e) {}
+    $('pGo').disabled = true; $('pOut').innerHTML = '<div class="note" style="padding:0">Consultando Airbnb…</div>';
+    const ok = r => {
+      $('pGo').disabled = false;
+      const head = `<b>${esc(r.room)}</b> · ${pretty(r.checkIn)} → ${pretty(r.checkOut)} · ${r.guests} ${r.guests === 1 ? 'huésped' : 'huéspedes'}`;
+      if (r.unavailable) { $('pOut').innerHTML = `<div class="pbox">${head}<div style="margin-top:8px;color:#b3261e">Airbnb: ${esc(r.unavailable)}</div></div>`; return; }
+      $('pOut').innerHTML = `<div class="pbox">${head}<div style="margin-top:10px;color:var(--muted);font-size:12px">PRECIO DIRECTO</div>` +
+        `<div class="big">${eur(r.direct)}</div><div style="color:var(--muted);font-size:13px">${r.nights} ${r.nights === 1 ? 'noche' : 'noches'} · ${eur(r.direct / r.nights)} / noche</div>` +
+        `<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:8px">` +
+        `<div class="row2"><span>Total en Airbnb</span><span>${r.airbnbOriginal ? `<s>${eur(r.airbnbOriginal)}</s>` : ''}${eur(r.airbnbTotal)}</span></div>` +
+        (r.details || []).map(d => `<div class="row2" style="font-size:13px"><span>${esc(d[0])}</span><span>${esc(d[1])}</span></div>`).join('') +
+        `<div class="row2"><span>× 0,85 (sin comisión)</span><span>${eur(r.airbnbTotal * 0.85)}</span></div>` +
+        `<div class="row2"><span>Redondeado a 5 €</span><b>${eur(r.direct)}</b></div></div>` +
+        `<a href="${esc(r.link)}" target="_blank" rel="noopener">Ver en Airbnb ↗</a></div>`;
+      $('bPrice').value = String(r.direct);
+    };
+    const fail = e => { $('pGo').disabled = false; if (!pinError(e)) $('pOut').innerHTML = `<div class="err" style="padding:0">${esc(e && e.message || e)}</div>`; };
+    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getAirbnbPrice(PIN, room, ci, co, pGuests);
+    else if (window.PREVIEW_PRICE) ok(window.PREVIEW_PRICE(room, ci, co, pGuests));
+  };
+
+  // ---- asistente (IA en el PC de Erik; las acciones solo se hacen al pulsar el botón) ----
+  let chat = [];
+  try { chat = JSON.parse(localStorage.getItem('albusChat') || '[]'); } catch (e) {}
+  const saveChat = () => { try { localStorage.setItem('albusChat', JSON.stringify(chat.slice(-30))); } catch (e) {} };
+  function splitActions(text) {
+    const m = text.match(/```acciones\s*([\s\S]*?)```/);
+    if (!m) return { text: text.trim(), actions: [] };
+    let actions = [];
+    try { actions = JSON.parse(m[1]); if (!Array.isArray(actions)) actions = [actions]; } catch (e) {}
+    return { text: text.replace(m[0], '').trim(), actions: actions };
+  }
+  function actHtml(a, i, j) {
+    const id = `act-${i}-${j}`;
+    if (a.tipo === 'reserva') return `<div class="act" id="${id}"><div class="h">Crear reserva por fuera</div><div class="d">${esc(a.habitacion)} · ${esc(a.nombre || '?')}\n${pretty(a.llegada)} → ${pretty(a.salida)} · ${a.huespedes || 1} huésp.${a.precio ? ' · ' + esc(a.precio) + ' €' : ''}${a.nota ? '\n' + esc(a.nota) : ''}</div><button>Crear reserva</button><div class="r"></div></div>`;
+    if (a.tipo === 'tarea') return `<div class="act" id="${id}"><div class="h">Tarea</div><div class="d">${esc(a.titulo)}${a.notas ? '\n' + esc(a.notas) : ''}${a.fecha ? '\nPara: ' + pretty(a.fecha) : ''}</div><button>Añadir tarea</button><div class="r"></div></div>`;
+    if (a.tipo === 'precio') return `<div class="act" id="${id}"><div class="h">Precio directo</div><div class="d">${esc(a.habitacion)} · ${pretty(a.llegada)} → ${pretty(a.salida)} · ${a.huespedes || 1} huésp.</div><button>Calcular</button><div class="r"></div></div>`;
+    if (a.tipo === 'respuesta') { const t = msgs && msgs.threads.find(x => x.key === a.key);
+      return `<div class="act" id="${id}"><div class="h">Respuesta para ${esc(t ? t.guest : a.key)}</div><div class="d">${esc(a.texto)}</div><button>Abrir en Mensajes para revisar y enviar</button><div class="r"></div></div>`; }
+    if (a.tipo === 'renombrar') return `<div class="act" id="${id}"><div class="h">Cambiar nombre</div><div class="d">${esc(a.habitacion)} · ${pretty(a.llegada)} → ${pretty(a.salida)}\n→ <b>${esc(a.nombre)}</b></div><button>Cambiar nombre</button><div class="r"></div></div>`;
+    if (a.tipo === 'norma') return `<div class="act" id="${id}"><div class="h">${a.modo === 'deshacer' ? 'Deshacer el último cambio de normas' : 'Cambiar las normas'}</div><div class="d">${esc(a.resumen || '')}` +
+      (a.modo === 'deshacer' ? '' : `\n<small style="color:var(--muted)">${esc(a.modo || 'añadir')}${a.seccion ? ' · ' + esc(a.seccion.replace(/^#+\s*/, '')) : ''}</small>` +
+        (a.buscar ? `\n<s style="color:var(--muted)">${esc(a.buscar)}</s>` : '') + (a.texto ? '\n' + esc(a.texto) : '')) +
+      `</div><button>${a.modo === 'deshacer' ? 'Deshacer' : 'Guardar en las normas'}</button><div class="r"></div></div>`;
+    return '';
+  }
+  // lo ya hecho queda guardado en el chat (no se puede pulsar dos veces tras recargar la conversación)
+  function markDone(el, html) {
+    const m = el.id.match(/^act-(\d+)-(\d+)$/); if (!m || !chat[+m[1]]) return;
+    const msg = chat[+m[1]]; msg.done = msg.done || {}; msg.done[m[2]] = html; saveChat();
+    el.querySelector('button').disabled = true;
+  }
+  function bindAct(a, el) {
+    const btn = el.querySelector('button'), out = el.querySelector('.r');
+    const err = e => { btn.disabled = false; if (!pinError(e)) out.innerHTML = `<span style="color:#b3261e">${esc(e.message || e)}</span>`; };
+    btn.onclick = () => {
+      btn.disabled = true; out.textContent = '…';
+      if (a.tipo === 'reserva') {
+        const go = force => run('createBooking', { room: a.habitacion, checkIn: a.llegada, checkOut: a.salida, guests: a.huespedes || 1, name: a.nombre || '', price: String(a.precio || ''), note: a.nota || '' }, force).then(r => {
+          if (!r.created) {
+            out.innerHTML = '<b style="color:#b3261e">Choca con:</b> ' + r.clashes.map(c => `${esc(c.title)} (${pretty(c.start)} → ${pretty(c.end)})`).join(', ') + ' <button>Crear igualmente</button>';
+            out.querySelector('button').onclick = () => { out.textContent = '…'; go(true); };
+            return;
+          }
+          out.innerHTML = '<b style="color:#0b8043">✓ Reserva creada</b>'; markDone(el, out.innerHTML); data = null; dayCache = {};
+        }).catch(err);
+        go(false);
+      } else if (a.tipo === 'tarea') {
+        run('addTask', a.titulo, a.notas || '', a.fecha || '').then(() => { out.innerHTML = '<b style="color:#0b8043">✓ Tarea añadida</b>'; markDone(el, out.innerHTML); }).catch(err);
+      } else if (a.tipo === 'precio') {
+        run('getAirbnbPrice', a.habitacion, a.llegada, a.salida, a.huespedes || 1).then(r => {
+          btn.disabled = false;
+          out.innerHTML = r.unavailable ? `<span style="color:#b3261e">Airbnb: ${esc(r.unavailable)}</span>` :
+            `Precio directo: <b style="color:var(--today);font-size:16px">${eur(r.direct)}</b> (${r.nights} noches · Airbnb ${eur(r.airbnbTotal)})`;
+        }).catch(err);
+      } else if (a.tipo === 'renombrar') {
+        run('renameMatch', a.habitacion, a.llegada, a.salida, a.nombre).then(() => { out.innerHTML = '<b style="color:#0b8043">✓ Nombre cambiado</b>'; markDone(el, out.innerHTML); data = null; dayCache = {}; }).catch(err);
+      } else if (a.tipo === 'norma') {
+        const st = t => { out.textContent = t; };
+        (a.modo === 'deshacer' ? aiRun('requestRuleUndo', [], st) : aiRun('requestRuleEdit', [{ seccion: a.seccion, modo: a.modo, buscar: a.buscar, texto: a.texto }], st))
+          .then(t => { out.innerHTML = `<b style="color:#0b8043">${esc(t)}</b>`; markDone(el, out.innerHTML); }).catch(err);
+      } else if (a.tipo === 'respuesta') {
+        drafts[a.key] = a.texto; btn.disabled = false; out.textContent = '';
+        navPush(); openKey = a.key; showTab('msg');
+      }
+    };
+  }
+  // Texto del Asistente: el borrador para copiar (```borrador … ``` o líneas que empiezan por "> ") va en una caja con botón Copiar
+  function fmtAi(t) {
+    const md = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#+\s*/gm, '');
+    const box = x => `<div class="copybox"><div class="ct">${esc(x.trim())}</div><button class="copyb">Copiar</button></div>`;
+    t = t.replace(/(^|\n)((?:>[^\n]*(?:\n|$))+)/g, (all, pre, q) => pre + '```borrador\n' + q.split('\n').map(l => l.replace(/^> ?/, '')).join('\n') + '\n```\n');
+    return t.split(/```(?:borrador|texto)?[ \t]*\n?([\s\S]*?)```/).map((x, k) => k % 2 ? box(x) : md(x.replace(/^\n+|\n+$/g, ''))).join('');
+  }
+  function copyText(t, b) {
+    const ok = () => { b.textContent = '✓ Copiado'; setTimeout(() => b.textContent = 'Copiar', 2000); };
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(ok).catch(() => {
+      const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); ok(); } catch (e) { b.textContent = 'No se ha podido'; } ta.remove();
+    });
+  }
+  function renderChat() {
+    $('aLog').innerHTML = chat.length ? chat.map((m, i) => {
+      if (m.role === 'user') return `<div class="bub u">${esc(m.text)}</div>`;
+      const p = splitActions(m.text);
+      const many = p.actions.filter(a => a.tipo === 'renombrar' || a.tipo === 'tarea').length > 1;
+      return `<div class="bub">${fmtAi(p.text)}${p.actions.map((a, j) => actHtml(a, i, j)).join('')}` +
+        (many && !(m.done && Object.keys(m.done).length >= p.actions.length) ? `<button class="doall" data-i="${i}">Hacer todas</button>` : '') + '</div>';
+    }).join('') : '<div class="note ainote"><b>Pregunta:</b>\n- ¿Qué habitaciones están libres del 7 al 9 de enero?\n- Crea una reserva en Raymond 1 del 7 al 8 para Marta\n- Apúntame una tarea: comprar sábanas\n- ¿Quién está sin contestar?\n\nNada se hace sin que pulses el botón.</div>';
+    chat.forEach((m, i) => { if (m.role !== 'user') splitActions(m.text).actions.forEach((a, j) => { const el = $(`act-${i}-${j}`); if (!el) return; bindAct(a, el);
+      if (m.done && m.done[j]) { el.querySelector('.r').innerHTML = m.done[j]; el.querySelector('button').disabled = true; } }); });
+    $('aLog').querySelectorAll('.copyb').forEach(b => b.onclick = () => copyText(b.previousElementSibling.textContent, b));
+    $('aLog').querySelectorAll('.doall').forEach(b => b.onclick = () => {
+      b.disabled = true;
+      b.parentElement.querySelectorAll('.act > button:not(:disabled)').forEach((x, k) => setTimeout(() => x.click(), k * 400));
+    });
+    $('aLog').scrollTop = $('aLog').scrollHeight;
+  }
+  function askAi() {
+    const q = $('aIn').value.trim();
+    if (!q || $('aGo').disabled) return;
+    chat.push({ role: 'user', text: q }); saveChat(); $('aIn').value = ''; fitBox($('aIn')); renderChat();
+    $('aGo').disabled = true; $('aStatus').textContent = 'Pensando…';
+    if (!msgs) loadMsgs(false); // para poder enseñar el nombre del huésped en las respuestas
+    aiRun('requestAssistant', [chat.slice(-12)], s => { $('aStatus').textContent = s; })
+      .then(text => { chat.push({ role: 'assistant', text: text }); })
+      .catch(e => { if (!pinError(e)) chat.push({ role: 'assistant', text: (e.message || e) }); })
+      .then(() => { saveChat(); $('aGo').disabled = false; $('aStatus').textContent = ''; renderChat(); });
+  }
+  $('aGo').onclick = askAi;
+  $('aIn').addEventListener('input', () => fitBox($('aIn')));
+  $('aIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 700) { e.preventDefault(); askAi(); } });
+  $('aNew').onclick = () => { chat = []; saveChat(); renderChat(); };
+
+  // ---- tabs ----
+  let tab = 'cal';
+  // ---- Puertas (eWeLink): abrir desde la app; Doors.gs ----
+  function loadDoors() {
+    const box = $('doorsBox'); if (!PIN) return;
+    if (!box.innerHTML) box.innerHTML = '<div class="none">Cargando…</div>';
+    run('doorList').then(r => {
+      const log = (r.log || []).map(l => `<div class="dlog">${new Date(l.t).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(l.door)} · ${esc(l.who)}</div>`).join('');
+      let body;
+      if (!r.setup) body = '<div class="none">Falta configurar eWeLink (APPID). Pídeselo a Claude.</div>';
+      else if (!r.connected) body = (r.error ? `<div class="err" style="padding:4px 0">${esc(r.error)}</div>` : '<div class="none">eWeLink no está conectado.</div>') +
+        '<button class="dbtn" id="ewlConnect">Conectar eWeLink</button>';
+      else { let last = ''; body = r.doors.map(d => (d.property && d.property !== last ? `<h3>${esc(last = d.property)}</h3>` : '') +
+        `<div class="drow"><div><b>${esc(d.name.replace(' ' + (d.property || '~'), ''))}</b><small class="${d.online ? 'on' : ''}">${!d.found ? 'no está en la cuenta' : d.online ? '● conectada' : 'desconectada'}</small></div>` +
+        `<button class="dbtn" data-id="${d.id}" ${d.online ? '' : 'disabled'}>Abrir</button></div>`).join('') +
+        '<div class="note">Pulsa Abrir y luego otra vez para confirmar. El enlace para cada huésped está en su reserva (Calendario → la reserva → Copiar enlace de puertas).</div>'; }
+      box.innerHTML = body + (log ? '<h3>Últimas aperturas</h3>' + log : '');
+      if ($('ewlConnect')) $('ewlConnect').onclick = () => run('doorLoginUrl').then(u => { location.href = u; }).catch(e => toast(e.message || String(e)));
+      box.querySelectorAll('.drow .dbtn').forEach(b => {
+        let armed = 0;
+        b.onclick = () => {
+          if (Date.now() - armed > 4000) { armed = Date.now(); b.textContent = '¿Abrir?'; b.classList.add('armed');
+            setTimeout(() => { if (armed && Date.now() - armed >= 4000) { b.textContent = 'Abrir'; b.classList.remove('armed'); } }, 4100); return; }
+          armed = 0; b.disabled = true; b.classList.remove('armed'); b.textContent = 'Abriendo…';
+          run('doorOpen', b.dataset.id).then(() => { b.textContent = '✓ Abierta'; try { navigator.vibrate && navigator.vibrate(30); } catch (x) {} setTimeout(loadDoors, 2500); })
+            .catch(e => { if (pinError(e)) return; b.disabled = false; b.textContent = 'Abrir'; toast(e.message || String(e)); });
+        };
+      });
+    }).catch(e => { if (!pinError(e)) box.innerHTML = `<div class="err">${esc(e.message || e)}</div>`; });
+  }
+  function showTab(t) {
+    tab = t;
+    document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === (t === 'pri' ? 'cal' : t)));
+    ['cal', 'day', 'msg', 'door', 'pri', 'ai'].forEach(x => $('pg' + x.charAt(0).toUpperCase() + x.slice(1)).classList.toggle('on', x === t));
+    if ($('sheet').classList.contains('open')) { $('sheet').classList.remove('open'); if (sheetPushed && !restoring) { sheetPushed = false; } }
+    if (t === 'day') { loadDay(); loadTasks(); }
+    if (t === 'door') loadDoors();
+    if (t === 'msg') loadMsgs(false);
+    if (t === 'pri') loadPriceRooms();
+    if (t === 'ai') renderChat();
+    if (t === 'cal' && data) render();
+    try { localStorage.setItem('albusTab', t); } catch (e) {}
+  }
+  document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
+    if (b.dataset.t === 'msg' && tab === 'msg' && openKey) { $('mBack').onclick(); return; }  // tocar Mensajes dentro de una conversación = volver a la lista
+    if (b.dataset.t === 'cal' && tab === 'cal') { openPri(); return; }   // tocar Calendario estando en él = abrir Reservar
+    if (b.dataset.t === tab) return;
+    navPush(); if (b.dataset.t === 'msg') openKey = ''; showTab(b.dataset.t);
+  });
+
+  $('doorReload').onclick = () => loadDoors();
+
+  // ---- gestos que siguen al dedo (nunca cambian de pestaña de abajo) ----
+  const W = () => document.documentElement.clientWidth;
+  const EASE = 'cubic-bezier(.22,.8,.24,1)';
+  function slideTo(el, x, ms, cb) {
+    stopSlide(el);
+    let timer = 0;
+    const onEnd = e => { if (e.target === el && e.propertyName === 'transform') fin(); };   // no las transiciones de los botones de dentro
+    const clean = () => { clearTimeout(timer); el.removeEventListener('transitionend', onEnd); el._stop = null; el.style.transition = ''; };
+    const fin = () => { clean(); cb && cb(); };
+    el._stop = clean;
+    el.addEventListener('transitionend', onEnd); timer = setTimeout(fin, ms + 80);
+    el.style.transition = `transform ${ms}ms ${EASE}`; el.style.transform = `translateX(${x}px)`;
+  }
+  function stopSlide(el) { if (el._stop) el._stop(); }
+  const msFor = (dist, vel) => Math.max(140, Math.min(300, Math.abs(dist) / Math.max(Math.abs(vel), 1.4)));
+  function hSwipe(zone, o) {
+    let x0 = 0, y0 = 0, dx = 0, st = 0, lx = 0, lt = 0, vel = 0;
+    zone.addEventListener('touchstart', e => {
+      st = 0;
+      if (e.touches.length !== 1 || document.body.classList.contains('typing') || $('sheet').classList.contains('open') || !o.can(e)) return;
+      x0 = lx = e.touches[0].clientX; y0 = e.touches[0].clientY; lt = e.timeStamp; vel = 0; dx = 0; st = 1;
+    }, { passive: true });
+    zone.addEventListener('touchmove', e => {
+      if (st < 1) return;
+      const x = e.touches[0].clientX, y = e.touches[0].clientY;
+      if (st === 1) {
+        const ax = Math.abs(x - x0), ay = Math.abs(y - y0);
+        if (ax < 9 && ay < 9) return;
+        if (ay > ax * 0.75 || window.PULLING || !o.dir(x - x0)) { st = -1; return; }
+        st = 2; x0 = x - Math.sign(x - x0) - (o.start() || 0);   // start() puede devolver dónde estaba ya el panel
+      }
+      if (e.cancelable) e.preventDefault();
+      dx = x - x0;
+      const dt = e.timeStamp - lt; if (dt > 0) vel = 0.6 * vel + 0.4 * ((x - lx) / dt); lx = x; lt = e.timeStamp;
+      o.move(dx);
+    }, { passive: false });
+    const fin = (cancel, now) => {
+      if (st === 2) {
+        if (now - lt > 90) vel = 0;                          // dedo parado antes de soltar: cuenta la posición, no la velocidad
+        const v = vel * Math.sign(dx);                       // > 0: sigue hacia fuera; < 0: el dedo vuelve atrás
+        o.end(!cancel && o.dir(dx) && v > -0.25 && (Math.abs(dx) > W() * 0.4 || (v > 0.45 && Math.abs(dx) > 20)), dx, vel);
+      }
+      st = 0;
+    };
+    zone.addEventListener('touchend', e => fin(false, e.timeStamp)); zone.addEventListener('touchcancel', e => fin(true, e.timeStamp));
+  }
+  const noDrag = e => e.target.closest('input, textarea, select, .compose, details, .copybox');
+
+  // chat: deslizar a la derecha para volver a la lista (como Telegram)
+  const thread = $('mThread'), under = [$('mList'), document.querySelector('#pgMsg .ptitle')];   // lo que hay debajo se mueve un poco
+  const underTo = (x, ms) => under.forEach(el => { el.style.transition = ms ? `transform ${ms}ms ${EASE}` : ''; el.style.transform = x === null ? '' : `translateX(${x}px)`; });
+  function threadRest() { msgBusy = ''; thread.style.transform = ''; underTo(null); if (msgLate) { msgLate = false; renderMsgs(); } }
+  function slideInThread() {
+    const w = W(); msgBusy = 'in';
+    thread.style.transform = `translateX(${w}px)`; underTo(0); void thread.offsetWidth;
+    slideTo(thread, 0, 260, threadRest); underTo(-w * 0.25, 260);
+  }
+  function closeThread(vel, from) {
+    if (msgBusy === 'out' || !openKey) return;
+    const w = W(), ms = msFor(w - (from || 0), vel || 0); msgBusy = 'out';
+    if (!from) { thread.style.transform = 'translateX(0)'; underTo(-w * 0.25); void thread.offsetWidth; }
+    underTo(0, ms);
+    slideTo(thread, w, ms, () => {
+      // primero se quita el chat de la pantalla y después se ajusta el historial (que responde más tarde)
+      openKey = ''; thread.classList.remove('on'); threadRest();
+      const top = navStack[navStack.length - 1];
+      if (tab === 'msg' && top && top.tab === 'msg' && !top.openKey) goBack();
+    });
+  }
+  hSwipe(thread, {
+    can: e => tab === 'msg' && openKey && msgBusy !== 'out' && !e.target.closest('input, textarea, select'),
+    dir: dx => dx > 0,
+    start: () => { const x = msgBusy ? new DOMMatrix(getComputedStyle(thread).transform).m41 : 0; stopSlide(thread); msgBusy = 'drag'; return x; },
+    move: dx => { const w = W(), x = Math.max(0, Math.min(w, dx)); thread.style.transform = `translateX(${x}px)`; underTo(-0.25 * (w - x)); },
+    end: (go, dx, vel) => {
+      if (go) return closeThread(vel, dx);
+      const ms = msFor(dx, vel); underTo(-W() * 0.25, ms); slideTo(thread, 0, ms, threadRest);
+    }
+  });
+
+  // Recap: deslizar = día anterior / siguiente
+  hSwipe($('dBody'), {
+    can: e => tab === 'day' && !noDrag(e),
+    dir: dx => dx !== 0,
+    start: () => { $('dBody').style.transition = ''; },
+    move: dx => { $('dBody').style.transform = `translateX(${dx}px)`; },
+    end: (go, dx, vel) => {
+      const el = $('dBody'), w = W(), sg = Math.sign(dx);
+      if (!go) return slideTo(el, 0, msFor(dx, vel));
+      slideTo(el, sg * w, msFor(w - Math.abs(dx), vel), () => {
+        dayIso = add(dayIso, sg > 0 ? -1 : 1); loadDay(); el.scrollTop = 0;
+        el.style.transition = 'none'; el.style.transform = `translateX(${-sg * w * 0.6}px)`; void el.offsetWidth;
+        slideTo(el, 0, 220);
+      });
+    }
+  });
+
+  // Calendario ⇄ Reservar: Reservar está a la izquierda del calendario
+  const pri = $('pgPri');
+  function setNavH() { document.documentElement.style.setProperty('--navh', $('nav').offsetHeight + 'px'); }
+  function openPri(vel, from) {
+    setNavH(); loadPriceRooms();
+    if (!pri.classList.contains('ovl')) { pri.classList.add('on', 'ovl'); pri.style.transition = 'none'; pri.style.transform = `translateX(${-W()}px)`; void pri.offsetWidth; }
+    slideTo(pri, 0, msFor(W() - (from || 0), vel || 0), () => { pri.classList.remove('ovl'); pri.style.transform = ''; navPush(); showTab('pri'); });
+  }
+  hSwipe($('wrap'), {
+    can: e => tab === 'cal' && $('wrap').scrollLeft <= 1 && !noDrag(e),
+    dir: dx => dx > 0,
+    start: () => { setNavH(); pri.classList.add('on', 'ovl'); pri.style.transition = ''; pri.style.transform = `translateX(${-W()}px)`; },
+    move: dx => { pri.style.transform = `translateX(${Math.min(0, dx - W())}px)`; },
+    end: (go, dx, vel) => {
+      if (go) return openPri(vel, dx);
+      slideTo(pri, -W(), msFor(W() - dx, vel), () => { pri.classList.remove('on', 'ovl'); pri.style.transform = ''; });
+    }
+  });
+  hSwipe(pri, {
+    can: e => tab === 'pri' && !noDrag(e),
+    dir: dx => dx < 0,
+    start: () => { setNavH(); $('pgCal').classList.add('on'); pri.classList.add('ovl'); pri.style.transition = ''; },
+    move: dx => { pri.style.transform = `translateX(${Math.min(0, dx)}px)`; },
+    end: (go, dx, vel) => {
+      if (!go) return slideTo(pri, 0, msFor(dx, vel), () => { pri.classList.remove('ovl'); $('pgCal').classList.remove('on'); pri.style.transform = ''; });
+      slideTo(pri, -W(), msFor(W() + dx, vel), () => {
+        pri.classList.remove('ovl', 'on'); pri.style.transform = '';
+        const top = navStack[navStack.length - 1];
+        if (top && top.tab === 'cal') goBack(); else { navPush(); showTab('cal'); }
+      });
+    }
+  });
+
+  // ---- botón atrás del móvil: vuelve a la pantalla anterior (el historial lo lleva el lanzador AHLP) ----
+  let hasHost = false, restoring = false, sheetPushed = false;
+  const navStack = [];
+  const snap = () => ({ tab, openKey: tab === 'msg' ? openKey : '' });
+  function navPush() { if (restoring) return; navStack.push(snap()); if (hasHost) tell({ type: 'albus-push' }); }
+  function navRestore() {
+    if ($('sheet').classList.contains('open') && sheetPushed) { sheetPushed = false; $('sheet').classList.remove('open'); navStack.pop(); return; }
+    const st = navStack.pop(); if (!st) return;
+    restoring = true;
+    if (st.tab === 'msg' && tab === 'msg' && !st.openKey && openKey) { restoring = false; closeThread(); return; }   // atrás del móvil: también animado
+    if (st.tab !== tab) showTab(st.tab);
+    if (st.tab === 'msg' && (openKey || '') !== st.openKey) { openKey = st.openKey; if (msgs) renderMsgs(); }
+    restoring = false;
+  }
+  function goBack() { if (!navStack.length) return false; if (hasHost) tell({ type: 'albus-back-req' }); else navRestore(); return true; }
+  function closeSheet() { if (sheetPushed && $('sheet').classList.contains('open')) goBack(); else $('sheet').classList.remove('open'); }
+  addEventListener('message', e => {
+    if (PARENTS.indexOf(e.origin) < 0) return;
+    const d = e.data || {};
+    if (d.type === 'albus-host') hasHost = true;
+    else if (d.type === 'albus-back') navRestore();
+    else if (d.type === 'albus-exit-hint') toast('Pulsa atrás otra vez para salir');
+  });
+
+  // ---- recargar todo (tirar hacia abajo, o automático cuando llega algo nuevo) ----
+  function refreshAll() {
+    if (!PIN) return;
+    dayCache = {}; data = null; tasks = null; pRooms = null;
+    load();
+    if (tab === 'day') { loadDay(); loadTasks(); }
+    if (tab === 'door') loadDoors();
+    if (tab === 'pri') loadPriceRooms();
+    if (msgs || tab === 'msg') loadMsgs(true);
+  }
+  // Huella de los datos cada 30 s (solo con la app a la vista): si cambia, se recarga todo.
+  let stamp = '', pendingRefresh = false;
+  function checkStamp() {
+    if (!PIN || document.hidden || !(window.google && google.script && google.script.run)) return;
+    google.script.run.withSuccessHandler(s => {
+      if (stamp && s && s !== stamp) {
+        if (document.body.classList.contains('typing') || window.PULLING) pendingRefresh = true; // no tocar la pantalla mientras escribes
+        else refreshAll();
+      }
+      if (s) stamp = s;
+    }).withFailureHandler(() => {}).getStamp(PIN);
+  }
+  setInterval(checkStamp, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkStamp(); });
+  setTimeout(checkStamp, 4000);
+  window.flushRefresh = () => { if (pendingRefresh && !window.PULLING && !document.body.classList.contains('typing')) { pendingRefresh = false; refreshAll(); } };
+  document.addEventListener('focusout', () => setTimeout(flushRefresh, 400));
+
+  // Tirar hacia abajo: flecha que dibuja un círculo; al completarlo vibra y, al soltar, se recarga todo.
+  (function pullToRefresh() {
+    const ptr = $('ptr'), g = $('ptrG'), arc = ptr.querySelector('.arc');
+    const LIMIT = 80, MAXP = 130;
+    let y0 = 0, x0 = 0, pulling = false, decided = false, ready = false, dist = 0;
+    const buzz = () => { try { navigator.vibrate && navigator.vibrate(18); } catch (e) {} tell({ type: 'albus-vibrate', ms: 18 }); };
+    const atTop = el => { for (; el && el !== document.body; el = el.parentElement) { if (el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollTop > 0) return false; } return true; };
+    const show = d => {
+      const p = Math.min(1, d / LIMIT);
+      ptr.style.opacity = Math.min(1, d / 30);
+      ptr.style.transform = `translateY(${Math.min(d, MAXP) * 0.7 - 40}px)`;
+      const len = Math.max(0.5, p * 0.82 * 56.5);  // el arco crece por detrás de la punta (sentido horario)
+      arc.setAttribute('stroke-dasharray', `${len.toFixed(1)} 60`);
+      arc.setAttribute('transform', `rotate(${(-90 - len / 56.5 * 360).toFixed(1)} 13 13)`);
+      g.style.transform = `rotate(${p * 270}deg)`; g.style.transformOrigin = '13px 13px';
+    };
+    const hide = () => { ptr.classList.add('back'); ptr.classList.remove('ready', 'spin'); ptr.style.opacity = 0; ptr.style.transform = 'translateY(-60px)'; setTimeout(() => ptr.classList.remove('back'), 260); };
+    let tgt = null, ended = 0;
+    document.addEventListener('touchstart', e => {
+      if (!ptr.classList.contains('spin') && ptr.style.opacity !== '0' && ptr.style.opacity !== '') hide(); // nunca se queda colgada
+      if (e.touches.length !== 1 || ptr.classList.contains('spin') || $('lock').classList.contains('open') || document.body.classList.contains('typing')) return;
+      pulling = window.PULLING = atTop(e.target); decided = false; ready = false; dist = 0;
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
+      if (pulling) { tgt = e.target; tgt.addEventListener('touchmove', move, { passive: false }); tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', end); }
+    }, { passive: true });
+    let lastMove = 0;
+    function move(e) {
+      if (e.timeStamp === lastMove) return; lastMove = e.timeStamp; // el mismo evento llega por el destino y por document
+      if (!pulling) return;
+      const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+      if (!decided) { if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return; decided = true; if (dy <= 0 || Math.abs(dx) > dy) { pulling = window.PULLING = false; return; } }
+      if (e.cancelable) e.preventDefault();
+      dist = Math.max(0, dy) * 0.6; show(dist);
+      if (!ready && dist >= LIMIT) { ready = true; ptr.classList.add('ready'); buzz(); }
+      else if (ready && dist < LIMIT) { ready = false; ptr.classList.remove('ready'); }
+    }
+    document.addEventListener('touchmove', move, { passive: false });
+    function end() {
+      if (tgt) { tgt.removeEventListener('touchmove', move); tgt.removeEventListener('touchend', end); tgt.removeEventListener('touchcancel', end); tgt = null; }
+      window.PULLING = false; setTimeout(() => window.flushRefresh && flushRefresh(), 1500);
+      if (!pulling) return; pulling = false;
+      if (!ready) return hide();
+      ptr.classList.add('back', 'spin'); ptr.style.transform = 'translateY(16px)'; ptr.style.opacity = 1;
+      refreshAll(); stamp = '';
+      setTimeout(() => { hide(); checkStamp(); }, 1100);
+    }
+    document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+    addEventListener('blur', () => { pulling = false; if (!ptr.classList.contains('spin')) hide(); });
+    document.addEventListener('visibilitychange', () => { pulling = false; if (!ptr.classList.contains('spin')) hide(); });
+  })();
+  setInterval(() => { if (tab === 'msg' && !openKey) loadMsgs(true); }, 5 * 60 * 1000);
+
+  $('grid').addEventListener('click', ev => { const b = ev.target.closest('.bar'); if (b) openSheet(data.events[+b.dataset.i]); });
+  $('close').onclick = closeSheet;
+  $('prev').onclick = () => { start = add(start, -Math.max(7, Math.round(span / 2))); load(); };
+  $('next').onclick = () => { start = add(start, Math.max(7, Math.round(span / 2))); load(); };
+  $('title').onclick = () => { start = add(todayIso(), -2); load(); };
+  $('grid').addEventListener('change', e => { if (e.target.id === 'span') { span = +e.target.value; load(); } });
+  $('reload').onclick = () => { dayCache = {}; load(); };
+  window.addEventListener('resize', () => data && render());
+  setInterval(load, 5 * 60 * 1000);
+  // ---- PIN ----
+  const PARENTS = ['https://albushouselp.github.io', 'https://koalaclipsfr.github.io', 'http://127.0.0.1:8799'];
+  const tell = msg => PARENTS.forEach(o => { try { window.top.postMessage(msg, o); } catch (e) {} });
+
+  // ---- dictado (Asistente): graba el lanzador AHLP (aquí Google bloquea el micrófono), transcribe Whisper en el PC ----
+  (function dictation() {
+    const btn = $('aMic'), x = $('aMicX'), tm = btn.querySelector('.tm');
+    let state = 'idle', t0 = 0, tick = 0;
+    const set = st => {
+      state = st; clearInterval(tick);
+      btn.classList.toggle('rec', st === 'rec'); btn.classList.toggle('busy', st === 'wait' || st === 'stt');
+      x.style.display = st === 'rec' ? '' : 'none'; btn.style.removeProperty('--lv');
+      if (st === 'rec') { t0 = Date.now(); const f = () => { const s = Math.floor((Date.now() - t0) / 1000); tm.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }; f(); tick = setInterval(f, 500); }
+    };
+    addEventListener('message', e => {
+      if (PARENTS.indexOf(e.origin) < 0) return;
+      const d = e.data || {};
+      if (d.type === 'albus-host' && d.mic) btn.style.display = '';
+      else if (d.type === 'albus-mic-state') {
+        if (d.state === 'rec') set('rec');
+        else { set('idle'); if (d.error) $('aStatus').textContent = d.error; }
+      } else if (d.type === 'albus-mic-level' && state === 'rec') btn.style.setProperty('--lv', d.v);
+      else if (d.type === 'albus-mic-audio') {
+        const send = autoSend; autoSend = false;
+        set('stt'); $('aStatus').textContent = 'Transcribiendo…';
+        let pend = null;
+        if (send) { // nota de voz enviada: burbuja provisional mientras el PC transcribe
+          pend = document.createElement('div'); pend.className = 'bub u pend'; pend.textContent = 'Nota de voz · transcribiendo…';
+          $('aLog').appendChild(pend); $('aLog').scrollTop = $('aLog').scrollHeight;
+        }
+        aiRun('requestStt', [d.b64, d.mime], s => { $('aStatus').textContent = s.replace('La IA está escribiendo…', 'Transcribiendo…'); })
+          .then(text => {
+            const box = $('aIn'), cur = box.value.trim(), all = ((cur ? cur + ' ' : '') + text.trim()).trim();
+            if (pend) pend.remove();
+            if (!text.trim()) { $('aStatus').textContent = 'No se ha entendido nada.'; return; }
+            box.value = all; fitBox(box); $('aStatus').textContent = '';
+            if (send) { set('idle'); askAi(); }
+          })
+          .catch(e => { if (pend) pend.remove(); if (!pinError(e)) $('aStatus').textContent = e.message || String(e); })
+          .then(() => set('idle'));
+      }
+    });
+    btn.onclick = () => {
+      if (state === 'idle') { set('wait'); $('aStatus').textContent = ''; tell({ type: 'albus-mic', cmd: 'start' }); run('sttWarm').catch(() => {}); setTimeout(() => { if (state === 'wait') set('idle'); }, 8000); }
+      else if (state === 'rec') { set('wait'); tell({ type: 'albus-mic', cmd: 'stop' }); }
+    };
+    x.onclick = () => { if (state === 'rec') { set('idle'); tell({ type: 'albus-mic', cmd: 'cancel' }); } };
+    // Enviar mientras grabas = parar, transcribir y enviar solo (sin pasos de más)
+    let autoSend = false;
+    const go = $('aGo').onclick;
+    $('aGo').onclick = () => {
+      if (state === 'rec') { autoSend = true; set('wait'); tell({ type: 'albus-mic', cmd: 'stop' }); return; }
+      go();
+    };
+    tell({ type: 'albus-hello' });
+  })();
+  function showLock(msg) { $('lockMsg').textContent = msg || ''; $('lock').classList.add('open'); $('pinIn').value = ''; setTimeout(() => $('pinIn').focus(), 50); }
+  function pinError(e) {
+    const m = String(e && e.message || e);
+    if (m.indexOf('PIN_BLOQUEADO') >= 0) { showLock('Demasiados intentos. Espera 15 minutos.'); return true; }
+    if (m.indexOf('PIN_INCORRECTO') >= 0) {
+      PIN = ''; try { localStorage.removeItem('albusPin'); } catch (x) {}
+      tell({ type: 'albus-pin', pin: '' });
+      showLock(''); return true;
+    }
+    return false;
+  }
+  function tryPin() {
+    const p = $('pinIn').value.trim();
+    if (!p) return;
+    $('pinGo').disabled = true; $('lockMsg').textContent = 'Comprobando…';
+    const done = () => { $('pinGo').disabled = false; };
+    const okPin = () => {
+      done(); PIN = p;
+      try { localStorage.setItem('albusPin', p); } catch (x) {}
+      tell({ type: 'albus-pin', pin: p });
+      $('lock').classList.remove('open'); load(); if (tab !== 'cal') showTab(tab);
+    };
+    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(okPin)
+      .withFailureHandler(e => { done(); const m = String(e && e.message || e); $('lockMsg').textContent = m.indexOf('BLOQUEADO') >= 0 ? 'Demasiados intentos. Espera 15 minutos.' : m.indexOf('PIN_INCORRECTO') >= 0 ? 'PIN incorrecto.' : m; $('pinIn').value = ''; })
+      .checkPin(p);
+    else okPin();
+  }
+  $('pinGo').onclick = tryPin;
+  $('pinIn').onkeydown = k => { if (k.key === 'Enter') tryPin(); };
+
+  if (PIN) { load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} if (t0 !== 'cal') showTab(t0); } else showLock('');
+})();
+</script>
+</body>
+</html>

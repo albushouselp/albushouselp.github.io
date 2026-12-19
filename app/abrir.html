@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#FCFAF4">
+<title>AlbusHouse · Doors</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #FCFAF4; color: #1d2a22;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 32px 20px; }
+  img.logo { width: 72px; height: 72px; border-radius: 18px; }
+  h1 { font-size: 24px; margin: 14px 0 4px; text-align: center; }
+  .sub { color: #5c6b61; text-align: center; margin: 0 0 22px; }
+  .door { width: 100%; max-width: 380px; background: #fff; border-radius: 20px; padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 14px rgba(0,0,0,.06); }
+  .door b { display: block; font-size: 18px; margin-bottom: 12px; }
+  button { width: 100%; border: 0; border-radius: 999px; padding: 16px; font: 700 18px system-ui, sans-serif; background: #23573A; color: #fff; }
+  button.armed { background: #b8860b; }
+  button:disabled { opacity: .6; }
+  .r { margin-top: 10px; min-height: 22px; text-align: center; font-size: 15px; }
+  .ok { color: #0b8043; font-weight: 700; } .err { color: #b3261e; }
+  .note { max-width: 380px; color: #5c6b61; font-size: 14px; text-align: center; margin-top: 10px; }
+</style>
+</head>
+<body>
+<img class="logo" src="icon-192.png" alt="">
+<h1 id="h">AlbusHouse</h1>
+<p class="sub" id="sub">…</p>
+<div id="doors" style="width:100%;display:flex;flex-direction:column;align-items:center"></div>
+<p class="note" id="note"></p>
+<script>
+const EXEC = 'https://script.google.com/macros/s/AKfycbyuiqs2txlGSNSJP3uerXycoMF5bu30pi51RF6RhzpiYAGJXRFXHgSJHC3DwUwL8UHZpg/exec';
+const ES = /^es\b/i.test(navigator.language || '');
+const T = ES ? {
+  hi: n => n ? 'Hola, ' + n : 'Bienvenido/a', stay: (r, a, b) => r + ' · ' + a + ' → ' + b, open: 'Abrir', sure: 'Pulsa otra vez para abrir',
+  opening: 'Abriendo…', opened: '✓ Abierta. Empuja la puerta.', soon: (a) => 'Este enlace funcionará desde el ' + a + '.',
+  past: 'Tu estancia ha terminado. ¡Gracias por venir!', bad: 'Este enlace no es válido.', net: 'Sin conexión. Inténtalo otra vez.',
+  note: 'Guarda este enlace: funciona durante toda tu estancia. Si no abre, escríbenos por la app de la reserva.',
+  names: { 'portal-bentagache': 'Portal (calle)', 'piso-bentagache': 'Puerta del piso', 'piso-raymond': 'Puerta del piso' },
+} : {
+  hi: n => n ? 'Hi ' + n : 'Welcome', stay: (r, a, b) => r + ' · ' + a + ' → ' + b, open: 'Open', sure: 'Tap again to open',
+  opening: 'Opening…', opened: '✓ Open. Push the door.', soon: (a) => 'This link will work from ' + a + '.',
+  past: 'Your stay has ended. Thank you for staying with us!', bad: 'This link is not valid.', net: 'No connection. Please try again.',
+  note: 'Keep this link: it works during your whole stay. If a door does not open, message us in the booking app.',
+  names: { 'portal-bentagache': 'Street door', 'piso-bentagache': 'Apartment door', 'piso-raymond': 'Apartment door' },
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const k = new URLSearchParams(location.search).get('k') || '';
+const call = (fn, ...args) => fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ fn, args }) })
+  .then(r => r.json()).then(j => { if (j.error) throw new Error(j.error); return j.r; });
+const pd = s => { const [y, m, d] = s.split('-'); return d + '/' + m; };
+
+call('guestDoorInfo', k).then(g => {
+  $('h').textContent = T.hi(g.guest);
+  $('sub').textContent = T.stay(g.room, pd(g.start), pd(g.end));
+  if (g.state === 'pronto') { $('note').textContent = T.soon(g.fromText); return; }
+  if (g.state === 'pasado') { $('note').textContent = T.past; return; }
+  $('note').textContent = T.note;
+  $('doors').innerHTML = g.doors.map(d => `<div class="door"><b>${esc(T.names[d.id] || d.name)}</b><button data-id="${d.id}">${T.open}</button><div class="r"></div></div>`).join('');
+  document.querySelectorAll('.door button').forEach(b => {
+    let armed = 0;
+    b.onclick = () => {
+      const r = b.nextElementSibling;
+      if (Date.now() - armed > 4000) { armed = Date.now(); b.classList.add('armed'); b.textContent = T.sure; r.textContent = '';
+        setTimeout(() => { if (Date.now() - armed >= 4000) { b.classList.remove('armed'); b.textContent = T.open; } }, 4100); return; }
+      armed = 0; b.disabled = true; b.classList.remove('armed'); b.textContent = T.opening;
+      call('guestOpen', k, b.dataset.id)
+        .then(() => { r.className = 'r ok'; r.textContent = T.opened; })
+        .catch(e => { r.className = 'r err'; r.textContent = e.message === 'Failed to fetch' ? T.net : e.message; })
+        .then(() => { b.disabled = false; b.textContent = T.open; });
+    };
+  });
+}).catch(e => { $('h').textContent = 'AlbusHouse'; $('sub').textContent = ''; $('note').innerHTML = '<span class="err">' + esc(/no válido|not valid/i.test(e.message) ? T.bad : e.message === 'Failed to fetch' ? T.net : e.message) + '</span>'; });
+</script>
+</body>
+</html>

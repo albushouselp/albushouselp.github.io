@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AHLP · Conectar eWeLink</title>
+<style>
+  body { margin: 0; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #FCFAF4; color: #1d2a22;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; }
+  .card { background: #fff; border-radius: 20px; padding: 28px 24px; max-width: 380px; width: 100%; box-shadow: 0 2px 14px rgba(0,0,0,.06); text-align: center; }
+  h1 { font-size: 22px; margin: 0 0 8px; color: #23573A; }
+  p { margin: 8px 0; color: #444; }
+  a.btn { display: inline-block; margin-top: 16px; background: #23573A; color: #fff; text-decoration: none; padding: 12px 24px; border-radius: 999px; font-weight: 600; }
+  ul { text-align: left; padding-left: 20px; color: #444; }
+</style>
+</head>
+<body>
+<div class="card"><h1 id="h">Conectando…</h1><p id="p">Un momento.</p><div id="x"></div></div>
+<script>
+// Página de vuelta del inicio de sesión de eWeLink: pasa el código al servidor de la app en el acto (caduca en segundos).
+const EXEC = 'https://script.google.com/macros/s/AKfycbyuiqs2txlGSNSJP3uerXycoMF5bu30pi51RF6RhzpiYAGJXRFXHgSJHC3DwUwL8UHZpg/exec';
+const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+history.replaceState(null, '', location.pathname); // que el código no se quede en el historial
+const done = (h, p, extra) => { $('h').textContent = h; $('p').textContent = p; $('x').innerHTML = (extra || '') + '<a class="btn" href="./">Volver a la app</a>'; };
+if (!q.get('code')) done('No ha llegado el permiso', 'Vuelve a la app y pulsa otra vez «Conectar eWeLink».');
+else fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ fn: 'doorAuth', args: [q.get('code'), q.get('region') || 'eu', q.get('state') || ''] }) })
+  .then(r => r.json())
+  .then(j => {
+    if (j.error) return done('No se ha podido conectar', j.error);
+    const doors = (j.r && j.r.doors) || [];
+    done('✓ eWeLink conectado', 'Ya puedes abrir las puertas desde la app.',
+      '<ul>' + doors.map(d => '<li>' + esc(d.name) + ': ' + (!d.found ? 'no encontrada en la cuenta' : d.online ? 'conectada' : 'desconectada') + '</li>').join('') + '</ul>');
+  })
+  .catch(e => done('Sin conexión', 'No se ha podido hablar con el servidor: ' + e.message));
+</script>
+</body>
+</html>

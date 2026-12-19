@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>AHLP</title>
+<meta name="apple-mobile-web-app-title" content="AHLP">
+<meta name="application-name" content="AHLP">
+<meta name="theme-color" content="#FCFAF4">
+<link rel="manifest" href="manifest.webmanifest?v=5">
+<link rel="icon" href="icon-192.png?v=5">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
+<meta name="robots" content="noindex">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #FCFAF4; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #install { position: fixed; left: 12px; bottom: 12px; z-index: 5; display: none; font: inherit; font-weight: 600; background: #e8194f; color: #fff;
+    border: 0; border-radius: 999px; padding: 10px 18px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+</style>
+</head>
+<body>
+<iframe id="cal" title="Reservas" allow="clipboard-write; microphone"></iframe>
+<button id="install">Instalar app</button>
+<script>
+  // The calendar (Google Apps Script) runs inside this frame: no Google banner, no address bar.
+  // The PIN is kept on this phone only (localStorage), never in this file.
+  const APP = 'https://script.google.com/macros/s/AKfycbyuiqs2txlGSNSJP3uerXycoMF5bu30pi51RF6RhzpiYAGJXRFXHgSJHC3DwUwL8UHZpg/exec';
+  const pin = localStorage.getItem('albusPin') || '';
+  document.getElementById('cal').src = APP + (pin ? '?pin=' + encodeURIComponent(pin) : '');
+  addEventListener('message', e => {
+    if (!/^https:\/\/[a-z0-9.-]+[.-]script\.googleusercontent\.com$/.test(e.origin)) return;
+    const d = e.data || {};
+    if (d.type === 'albus-push') { nav.child = e.source; nav.origin = e.origin; history.pushState({ d: ++nav.depth }, ''); return; }
+    if (d.type === 'albus-back-req') { nav.child = e.source; nav.origin = e.origin; if (nav.depth > 1) history.back(); return; }
+    if (d.type === 'albus-hello') { nav.child = e.source; nav.origin = e.origin; e.source.postMessage({ type: 'albus-host', mic: !!(navigator.mediaDevices && window.MediaRecorder) }, e.origin); return; }
+    if (d.type === 'albus-mic') { mic.src = e.source; mic.origin = e.origin; if (d.cmd === 'start') micStart(); else micStop(d.cmd === 'stop'); return; }
+    if (d.type === 'albus-vibrate') { try { navigator.vibrate(Math.min(60, +d.ms || 18)); } catch (x) {} return; }
+    if (d.type === 'albus-pin') { if (d.pin) localStorage.setItem('albusPin', d.pin); else localStorage.removeItem('albusPin'); }
+  });
+  // Dictado del Asistente: Google no deja usar el micrófono dentro de su marco, así que graba esta página
+  // y le pasa el audio a la app (la app lo manda al PC, que lo transcribe con Whisper).
+  const mic = { src: null, origin: '', rec: null, stream: null, ctx: null, timer: 0, meter: 0, send: false };
+  const micSay = m => { try { mic.src && mic.src.postMessage(m, mic.origin); } catch (x) {} };
+  async function micStart() {
+    if (mic.rec) return;
+    try {
+      mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+      const rec = mic.rec = new MediaRecorder(mic.stream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : {});
+      const chunks = []; mic.send = false;
+      rec.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+      rec.onstop = () => {
+        clearTimeout(mic.timer); clearInterval(mic.meter);
+        mic.stream.getTracks().forEach(t => t.stop()); try { mic.ctx && mic.ctx.close(); } catch (x) {}
+        mic.rec = null; mic.ctx = null;
+        if (!mic.send || !chunks.length) return micSay({ type: 'albus-mic-state', state: 'idle' });
+        const fr = new FileReader();
+        fr.onload = () => micSay({ type: 'albus-mic-audio', b64: String(fr.result).split(',')[1] || '', mime: rec.mimeType });
+        fr.readAsDataURL(new Blob(chunks, { type: rec.mimeType }));
+      };
+      rec.start(1000);
+      micSay({ type: 'albus-mic-state', state: 'rec' });
+      mic.timer = setTimeout(() => micStop(true), 180000); // máx. 3 minutos
+      try { // nivel de voz para la animación del botón
+        mic.ctx = new AudioContext(); const an = mic.ctx.createAnalyser(); an.fftSize = 512;
+        mic.ctx.createMediaStreamSource(mic.stream).connect(an); const buf = new Uint8Array(an.fftSize);
+        mic.meter = setInterval(() => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); micSay({ type: 'albus-mic-level', v: Math.min(1, m / 60) }); }, 90);
+      } catch (x) {}
+    } catch (err) {
+      mic.rec = null;
+      micSay({ type: 'albus-mic-state', state: 'error', error: err && err.name === 'NotAllowedError'
+        ? 'Sin permiso de micrófono. Actívalo en Ajustes → Aplicaciones → AHLP → Permisos → Micrófono.' : String(err && err.message || err) });
+    }
+  }
+  function micStop(send) { if (!mic.rec) return micSay({ type: 'albus-mic-state', state: 'idle' }); mic.send = send; mic.rec.stop(); }
+  // Botón atrás del móvil: la app (dentro del marco de Google) avisa de cada pantalla nueva y aquí se apunta en el historial.
+  // Atrás = volver a la pantalla anterior. En la primera pantalla: "Pulsa atrás otra vez para salir".
+  const nav = { child: null, origin: '', depth: 1, armed: 0 };
+  history.replaceState({ d: 0 }, ''); history.pushState({ d: 1 }, '');
+  addEventListener('popstate', e => {
+    const d = (e.state && e.state.d) || 0;
+    const say = m => { try { nav.child && nav.child.postMessage(m, nav.origin); } catch (x) {} };
+    if (d >= 1) { if (d < nav.depth) say({ type: 'albus-back' }); nav.depth = d; return; }
+    if (Date.now() - nav.armed < 2500) { history.back(); return; } // segunda vez: salir
+    nav.armed = Date.now(); nav.depth = 1; history.pushState({ d: 1 }, '');
+    say({ type: 'albus-exit-hint' });
+  });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  let prompt = null;
+  const btn = document.getElementById('install');
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; btn.style.display = 'block'; setTimeout(() => btn.style.display = 'none', 15000); });
+  btn.onclick = async () => { if (!prompt) return; prompt.prompt(); await prompt.userChoice; prompt = null; btn.style.display = 'none'; };
+</script>
+</body>
+</html>
