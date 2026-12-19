@@ -15,6 +15,9 @@
   img.logo { width: 72px; height: 72px; border-radius: 18px; }
   h1 { font-size: 24px; margin: 14px 0 4px; text-align: center; }
   .sub { color: #5c6b61; text-align: center; margin: 0 0 22px; }
+  .room { background: #23573A; color: #fff; border-radius: 20px; width: 100%; max-width: 380px; padding: 14px 18px; margin: 0 0 16px; text-align: center; font-size: 17px; }
+  .room b { display: block; font-size: 38px; line-height: 1.15; }
+  .room[hidden] { display: none; }
   .door { width: 100%; max-width: 380px; background: #fff; border-radius: 20px; padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 14px rgba(0,0,0,.06); }
   .door b { display: block; font-size: 18px; margin-bottom: 12px; }
   button { width: 100%; border: 0; border-radius: 999px; padding: 16px; font: 700 18px system-ui, sans-serif; background: #23573A; color: #fff; }
@@ -29,6 +32,7 @@
 <img class="logo" src="icon-192.png" alt="">
 <h1 id="h">AlbusHouse</h1>
 <p class="sub" id="sub">…</p>
+<div class="room" id="room" hidden></div>
 <div id="doors" style="width:100%;display:flex;flex-direction:column;align-items:center"></div>
 <p class="note" id="note"></p>
 <script>
@@ -39,12 +43,14 @@ const T = ES ? {
   opening: 'Abriendo…', opened: '✓ Abierta. Empuja la puerta.', soon: (a) => 'Este enlace funcionará desde el ' + a + '.',
   past: 'Tu estancia ha terminado. ¡Gracias por venir!', bad: 'Este enlace no es válido.', net: 'Sin conexión. Inténtalo otra vez.',
   note: 'Guarda este enlace: funciona durante toda tu estancia. Si no abre, escríbenos por la app de la reserva.',
+  yours: 'Tu habitación', room: n => 'Habitación ' + n,
   names: { 'portal-bentagache': 'Portal (calle)', 'piso-bentagache': 'Puerta del piso', 'piso-raymond': 'Puerta del piso' },
 } : {
   hi: n => n ? 'Hi ' + n : 'Welcome', stay: (r, a, b) => r + ' · ' + a + ' → ' + b, open: 'Open', sure: 'Tap again to open',
   opening: 'Opening…', opened: '✓ Open. Push the door.', soon: (a) => 'This link will work from ' + a + '.',
   past: 'Your stay has ended. Thank you for staying with us!', bad: 'This link is not valid.', net: 'No connection. Please try again.',
   note: 'Keep this link: it works during your whole stay. If a door does not open, message us in the booking app.',
+  yours: 'Your room', room: n => 'Room ' + n,
   names: { 'portal-bentagache': 'Street door', 'piso-bentagache': 'Apartment door', 'piso-raymond': 'Apartment door' },
 };
 const $ = id => document.getElementById(id);
@@ -57,6 +63,8 @@ const pd = s => { const [y, m, d] = s.split('-'); return d + '/' + m; };
 call('guestDoorInfo', k).then(g => {
   $('h').textContent = T.hi(g.guest);
   $('sub').textContent = T.stay(g.room, pd(g.start), pd(g.end));
+  const n = (/ (\d)$/.exec(g.room) || [])[1]; // «Bentagache 3» → 3; «Raymond Full» no tiene número
+  if (n && g.state !== 'pasado') { $('room').innerHTML = T.yours + '<b>' + T.room(n) + '</b>'; $('room').hidden = false; }
   if (g.state === 'pronto') { $('note').textContent = T.soon(g.fromText); return; }
   if (g.state === 'pasado') { $('note').textContent = T.past; return; }
   $('note').textContent = T.note;
