@@ -228,8 +228,9 @@
   #mThread .answ { padding: 6px 18px; font-size: 13px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
   #mThread .answ button { padding: 4px 10px; font-size: 12px; }
   /* la caja de respuesta nunca empuja los botones fuera de la pantalla: si no cabe todo, se desplaza por dentro y los botones quedan fijos abajo */
-  #mThread .compose { max-height: calc(100% - 56px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0 !important; }
-  .compose .crow { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 10px; margin-top: 0 !important; z-index: 1; }
+  #mThread .compose { flex: 0 1 auto; min-height: 0; max-height: calc(100% - 120px); display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0 !important; }
+  #mThread .compose .cbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .compose .crow { flex: none; background: var(--bg); padding: 8px 0 10px; margin-top: 0 !important; flex-wrap: nowrap !important; }
   .compose { flex: none; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 14px 12px; }
   .compose textarea, #aIn { width: 100%; font: inherit; border: 1px solid #ccc; border-radius: 14px; padding: 9px 12px; resize: none; min-height: 44px; background: #fff; display: block; overflow-y: auto; }
   /* móvil (Android): letra de 16px en campos (sin zoom), botones grandes, barra de pestañas oculta mientras se escribe */
@@ -453,7 +454,7 @@
   .ptitle h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .compose .crow input { flex: 1 1 90px; min-width: 0; }
   .compose .crow button { white-space: nowrap; }
-  .btn-send.sure { flex: 1 0 100%; }
+  .btn-send { min-width: 96px; }
 
   /* PIN */
   #lock h2 { font-size: 26px; font-weight: 800; letter-spacing: -.4px; }
@@ -482,7 +483,7 @@
   .bub.me, #aLog .bub.u { background: var(--accent); color: #fff; }
   .bub.me small { color: rgba(255,255,255,.7); }
   .btn-send, #pGo, #lock button, .btn-main, #aGo, .act button, #bGo { background: var(--accent) !important; color: #fff; }
-  .btn-send.sure { background: #1f2a22 !important; }
+  .btn-send.sure { background: #b8860b !important; }
   #pForm .seg button.on { background: var(--accent); border-color: var(--accent); }
   #cDraft .ic { color: var(--accent); }
   .mic.rec { background: #b3261e; border-color: #b3261e; }
@@ -972,9 +973,9 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       '<div class="tscroll" id="mScroll"><div class="bubbles">' + t.messages.map(m => `<div class="bub${m.me ? ' me' : ''}">${esc(m.text)}` +
         (m.orig ? `<details><summary>Traducido del ${esc(m.langName)} · ver original</summary>${esc(m.orig)}</details>` : '') +
         `<small>${m.me ? 'Tú · ' : ''}${esc(when(m.date))}</small></div>`).join('') + '</div></div>' +
-      (t.canReply ? `<div class="compose"><textarea id="cText" rows="1" placeholder="Mensaje">${esc(drafts[t.key] || '')}</textarea>` +
+      (t.canReply ? `<div class="compose"><div class="cbody" id="cBody"><textarea id="cText" rows="1" placeholder="Mensaje">${esc(drafts[t.key] || '')}</textarea>` +
         `<div id="cTasks"></div>` +
-        `<div class="cmsg" id="cMsg"></div>` +
+        `<div class="cmsg" id="cMsg"></div></div>` +
         `<div class="crow"><input id="cHint" placeholder="Instrucciones IA"><button id="cDraft" title="Borrador IA"><svg class="ic" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5v5M16 17h5"/></svg>Borrador</button><button id="cSend" class="btn-send">Enviar</button></div></div>`
        : '<div class="note">Esta conversación no tiene dirección de respuesta por correo: contesta en la plataforma.</div>');
     const sc = $('mScroll'); sc.scrollTop = keep >= 0 ? keep : sc.scrollHeight;   // al actualizarse no pierde por dónde ibas leyendo
@@ -1003,7 +1004,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     $('cSend').onclick = () => {
       const text = $('cText').value.trim();
       if (!text) { $('cMsg').textContent = 'El mensaje está vacío.'; return; }
-      if (!$('cSend').classList.contains('sure')) { $('cSend').classList.add('sure'); $('cSend').textContent = 'Pulsa otra vez para enviar a ' + (t.guest || 'huésped').split(' ')[0]; $('cMsg').textContent = 'Revisa el texto: se enviará tal cual por ' + (t.platform === 'airbnb' ? 'Airbnb' : 'Booking') + '.'; return; }
+      if (!$('cSend').classList.contains('sure')) { const b = $('cSend'); b.classList.add('sure'); b.textContent = '¿Enviar?'; const at = b.dataset.at = String(Date.now());
+        setTimeout(() => { if (b.dataset.at === at && b.classList.contains('sure') && !b.disabled) resetSend(); }, 4000); return; }   // como Abrir en Puertas: 2º toque en 4 s
       $('cSend').disabled = true; $('cMsg').textContent = 'Enviando…';
       run('sendReply', t.key, text).then(r => {
         t.messages.push({ id: r.id, date: r.date, text: text, me: true });
@@ -1042,8 +1044,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   function resetSend() { const b = $('cSend'); if (b) { b.classList.remove('sure'); b.textContent = 'Enviar'; } }
   function showDraftTasks(key) {
     const box = $('cTasks'); if (!box) return;
-    box.innerHTML = (draftTasks[key] || []).map((l, i) => { const [title, notes] = l.split('|').map(x => (x || '').trim());
-      return `<div class="tsug"><span>${esc(title)}${notes ? `<br><small style="color:var(--muted)">${esc(notes)}</small>` : ''}</span><button data-i="${i}">Añadir tarea</button></div>`; }).join('');
+    box.innerHTML = (draftTasks[key] || []).map((l, i) => { const [title] = l.split('|').map(x => (x || '').trim());
+      return `<div class="tsug"><span>${esc(title)}</span><button data-i="${i}">Añadir tarea</button></div>`; }).join('');
     box.querySelectorAll('button').forEach(b => b.onclick = () => {
       const [title, notes] = draftTasks[key][+b.dataset.i].split('|').map(x => (x || '').trim());
       b.disabled = true; b.textContent = 'Añadiendo…';
