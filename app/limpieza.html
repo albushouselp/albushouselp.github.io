@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#23573A">
+<title>Limpieza de estudios</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  @font-face { font-family: Poppins; font-weight: 600; font-display: swap; src: url(poppins.woff2) format('woff2'); }
+  :root { --ink: #1f2a22; --muted: #66675d; --bg: #FCFAF4; --green: #23573A; --line: #eae5d8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  h1, h2, h3, .big { font-family: Poppins, system-ui, sans-serif; font-weight: 600; letter-spacing: -.01em; margin: 0; }
+  header { background: var(--green); color: #F8F4E8; padding: 20px 20px 22px; }
+  header > div, main { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 24px; } header p { margin: 2px 0 0; font-size: 14px; color: rgba(248,244,232,.8); }
+  main { padding: 18px 16px 40px; }
+  .cal, .day { background: #fff; border-radius: 18px; box-shadow: 0 1px 2px rgba(35,50,38,.05), 0 6px 18px rgba(35,50,38,.06); }
+  .cal { padding: 14px 10px 12px; }
+  .mh { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; } .mh h2 { font-size: 18px; }
+  .mh button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #f2eee2; color: var(--ink); font-size: 20px; }
+  .g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .wd { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 4px; }
+  .c { border: 0; background: none; padding: 5px 0 7px; font: inherit; color: inherit; border-radius: 10px; display: block; width: 100%; }
+  .c .n { display: block; width: 28px; line-height: 28px; margin: 0 auto 4px; border-radius: 50%; font-size: 15px; }
+  .c.t .n { background: var(--green); color: #fff; font-weight: 700; } .c.s { background: #e8efe7; } .c.p .n { color: #a5a497; }
+  .l { display: block; position: relative; height: 9px; margin-top: 3px; }
+  .l i { position: absolute; top: 0; bottom: 0; } .l i.a { left: 56%; right: 0; border-radius: 9px 0 0 9px; } .l i.d { left: 0; right: 56%; border-radius: 0 9px 9px 0; } .l i.m { left: 0; right: 0; }
+  .l i.b { background: repeating-linear-gradient(135deg, #cfcabc 0 3px, #ece8dc 3px 6px) !important; }
+  .leg { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 12px 6px 0; font-size: 14px; } .leg span { display: flex; align-items: center; gap: 7px; } .leg i { width: 20px; height: 9px; border-radius: 9px; }
+  .hint { color: var(--muted); font-size: 14px; margin: 10px 6px 0; }
+  .lh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 26px 4px 10px; } .lh h2 { font-size: 20px; } .lh button { border: 0; background: none; color: var(--green); font: 600 15px system-ui, sans-serif; padding: 10px 0; }
+  .day { padding: 16px; margin-bottom: 12px; } .day h3 { font-size: 17px; } .day h3 span { color: var(--green); }
+  .st { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .st b.r { font-size: 17px; display: flex; align-items: center; gap: 8px; } .st b.r i { width: 11px; height: 11px; border-radius: 50%; }
+  .mv { display: grid; grid-template-columns: 74px 1fr; gap: 2px 10px; margin-top: 8px; } .mv .k { color: var(--muted); } .mv .big { font-size: 17px; } .mv small { display: block; color: var(--muted); font-size: 14px; } .mv small.q { color: #a3271f; }
+  .same { background: #fbeeda; color: #7a4210; border-radius: 12px; padding: 9px 12px; margin-top: 10px; font-size: 15px; font-weight: 600; }
+  .nt { background: #f5f1e6; border-radius: 12px; padding: 9px 12px; margin-top: 10px; font-size: 15px; overflow-wrap: anywhere; }
+  .off { background: #fdeceb; color: #a3271f; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
+  .wait { text-align: center; color: var(--muted); padding: 60px 10px; }
+  button { cursor: pointer; -webkit-tap-highlight-color: transparent; } button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header><div><h1>Limpieza de estudios</h1><p id="sub">Morote y Albareda</p></div></header>
+<main id="m"><p class="wait">Cargando…</p></main>
+<script>
+{
+const EXEC = 'https://script.google.com/macros/s/AKfycbyuiqs2txlGSNSJP3uerXycoMF5bu30pi51RF6RhzpiYAGJXRFXHgSJHC3DwUwL8UHZpg/exec';
+const IN = '15:00', OUT = '11:00';   // horario normal de los estudios
+const WD = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const D = s => new Date(s + 'T00:00:00Z'), iso = d => d.toISOString().slice(0, 10);
+const add = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format(new Date());
+const k = new URLSearchParams(location.search).get('k') || '', KEY = 'limpieza1';
+let data = null, stale = false, day0 = today(), sel = day0, month = sel.slice(0, 7);
+
+const people = s => s.n ? s.n + (s.n === 1 ? ' huésped' : ' huéspedes') + (s.kids ? ' ' + s.kids : '') : '';
+function who(s) {
+  const max = data.studios.find(x => x.name === s.room).max;
+  return s.n ? `<small>${esc(people(s))}</small>` : `<small class="q">Nº de huéspedes sin confirmar (máximo ${max})</small>`;
+}
+// salidas y entradas de un día en un estudio
+function moves(d, room) {
+  const r = data.stays.filter(s => s.room === room && !s.block);
+  return { out: r.find(s => s.end === d), inn: r.find(s => s.start === d) };
+}
+function dayCard(d) {
+  const t = today(), x = D(d), name = WD[x.getUTCDay()] + ' ' + x.getUTCDate() + ' de ' + MO[x.getUTCMonth()];
+  const rel = d === t ? 'Hoy, ' : d === add(t, 1) ? 'Mañana, ' : '';
+  const body = data.studios.map(st => {
+    const { out, inn } = moves(d, st.name); if (!out && !inn) return '';
+    const o = out && (out.out || OUT), i = inn && (inn.in || IN);
+    return `<div class="st"><b class="r"><i style="background:${esc(st.color)}"></i>${esc(st.name)}</b><div class="mv">` +
+      (out ? `<span class="k">Salen</span><div><span class="big">${out.out ? 'a las ' : 'hasta las '}${esc(o)}</span>${who(out)}</div>` : '') +
+      (inn ? `<span class="k">Entran</span><div><span class="big">${inn.in ? 'a las ' : 'desde las '}${esc(i)}</span>${who(inn)}</div>` : '') + '</div>' +
+      (out && inn ? `<div class="same">Salen y entran el mismo día: limpiar entre las ${esc(o)} y las ${esc(i)}.</div>` : '') +
+      (inn && inn.note ? `<div class="nt">${esc(inn.note)}</div>` : '') + '</div>';
+  }).join('');
+  const first = rel ? `<span>${rel}</span>${name}` : name.charAt(0).toUpperCase() + name.slice(1);
+  return { any: !!body, html: `<section class="day"><h3>${first}</h3>${body || '<div class="st" style="color:var(--muted)">No sale ni entra nadie.</div>'}</section>` };
+}
+function cell(d) {
+  const n = +d.slice(8), lanes = data.studios.map(st => {
+    const bars = data.stays.filter(s => s.room === st.name && s.start <= d && s.end >= d)
+      .map(s => `<i class="${s.start === d ? 'a' : s.end === d ? 'd' : 'm'}${s.block ? ' b' : ''}" style="background:${esc(st.color)}"></i>`).join('');
+    return `<span class="l">${bars}</span>`;
+  }).join('');
+  const lab = data.studios.map(st => { const v = moves(d, st.name); return [v.out && st.name + ' salen', v.inn && st.name + ' entran'].filter(Boolean).join(', '); }).filter(Boolean).join('; ');
+  return `<button class="c${d === today() ? ' t' : ''}${d === sel ? ' s' : ''}${d < today() ? ' p' : ''}" data-d="${d}" aria-label="${n}${lab ? ': ' + esc(lab) : ''}"><span class="n">${n}</span>${lanes}</button>`;
+}
+function draw() {
+  const m1 = month + '-01', lead = (D(m1).getUTCDay() + 6) % 7, [y, mo] = month.split('-').map(Number), len = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const days = Array.from({ length: len }, (_, i) => add(m1, i));
+  const list = [dayCard(sel).html]; let d = sel;
+  for (let i = 0; i < 90 && list.length < 9; i++) { d = add(d, 1); if (d > data.to) break; const c = dayCard(d); if (c.any) list.push(c.html); }
+  const u = data.updated, ut = (u.slice(0, 10) === today() ? 'hoy' : 'el ' + u.slice(8, 10) + '/' + u.slice(5, 7)) + ' a las ' + u.slice(11);
+  $('sub').textContent = 'Morote y Albareda · Actualizado ' + ut;
+  $('m').innerHTML = (stale ? `<div class="off">Sin conexión. Estos datos son de ${esc(ut)}.</div>` : '') +
+    `<div class="cal"><div class="mh"><button id="pv" aria-label="Mes anterior">‹</button><h2>${MO[mo - 1].charAt(0).toUpperCase() + MO[mo - 1].slice(1)} ${y}</h2><button id="nx" aria-label="Mes siguiente">›</button></div>` +
+    '<div class="g">' + ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(w => `<div class="wd">${w}</div>`).join('') + '<span></span>'.repeat(lead) + days.map(cell).join('') + '</div>' +
+    '<div class="leg">' + data.studios.map(s => `<span><i style="background:${esc(s.color)}"></i>${esc(s.name)}</span>`).join('') + (data.stays.some(s => s.block) ? '<span><i style="background:repeating-linear-gradient(135deg,#cfcabc 0 3px,#ece8dc 3px 6px)"></i>Cerrado</span>' : '') + '</div>' +
+    '</div><p class="hint">Toca un día para ver quién sale y quién entra.</p>' +
+    `<div class="lh"><h2>Salidas y entradas</h2>${sel === today() ? '' : '<button id="td">Volver a hoy</button>'}</div>` + list.join('');
+  const go = n => { const x = new Date(Date.UTC(y, mo - 1 + n, 1)), t = iso(x).slice(0, 7); if (t < data.from.slice(0, 7) || t > data.to.slice(0, 7)) return; month = t; draw(); };
+  $('pv').onclick = () => go(-1); $('nx').onclick = () => go(1);
+  $('pv').style.visibility = month <= data.from.slice(0, 7) ? 'hidden' : ''; $('nx').style.visibility = month >= data.to.slice(0, 7) ? 'hidden' : '';
+  if ($('td')) $('td').onclick = () => { sel = today(); month = sel.slice(0, 7); draw(); };
+  document.querySelectorAll('.c').forEach(b => b.onclick = () => { sel = b.dataset.d; draw(); });
+}
+let last = 0;
+function load() {
+  if (today() !== day0) { if (sel === day0) { sel = today(); month = sel.slice(0, 7); } day0 = today(); }   // página abierta de un día para otro
+  fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ fn: 'cleanerData', args: [k] }) })
+    .then(r => r.json()).then(j => {
+      if (j.error) { const e = new Error(j.error); e.bad = /no válido/.test(j.error); throw e; }
+      data = j.r; stale = false; last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (x) {} draw();
+    }).catch(e => {
+      if (e.bad) { data = null; try { localStorage.removeItem(KEY); } catch (x) {} $('m').innerHTML = '<p class="wait">Este enlace no es válido. Pídele a Erik uno nuevo.</p>'; return; }
+      if (data) { stale = true; draw(); } else { $('m').innerHTML = '<p class="wait">No se han podido cargar los datos. Comprueba internet.<br><br><button id="re" style="border:0;border-radius:99px;background:#23573A;color:#fff;padding:13px 24px;font:600 16px system-ui">Probar otra vez</button></p>'; $('re').onclick = load; }
+    });
+}
+if (k) { try { data = JSON.parse(localStorage.getItem(KEY) || 'null'); if (data) draw(); } catch (e) { data = null; } }
+load();
+setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 60000) load(); });
+}
+</script>
+</body>
+</html>

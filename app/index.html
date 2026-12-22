@@ -615,6 +615,16 @@
   @media (max-width: 700px) { #scrim.on { opacity: 1; pointer-events: auto; } #sheet.open { animation: up .26s cubic-bezier(.22,.8,.24,1); } }
   @keyframes up { from { transform: translateY(60%); opacity: .4; } }
 
+  #day { position: relative; overflow: hidden; touch-action: pan-y; }
+  #dBody .turn.need { background: #fdeceb; color: #a3271f; }
+  #sheet { max-height: calc(100% - 36px); overflow: auto; }
+  @media (max-width: 700px) { #sheet { max-height: 88%; } }
+  #sheet .stay { background: var(--bg); border-radius: 14px; padding: 14px; margin: 10px 0; }
+  #sheet .stay label { display: block; font-size: 12px; color: var(--muted); margin-top: 10px; }
+  #sheet .stay input { width: 100%; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); padding: 9px 10px; margin-top: 4px; border: 1px solid #d3ccba; border-radius: 12px; background: #fff; }
+  #sheet .stay .sg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; } #sheet .stay .sg label:last-child { grid-column: 1 / -1; } #sheet .stay .msg { margin-top: 8px; }
+  #sSave { width: 100%; margin-top: 10px; background: var(--accent); color: #fff; border: 0; padding: 12px; } #sheet .stay .dlink { margin-top: 8px; }
+
   /* mientras carga: siluetas en vez de «Cargando…» */
   .sk { height: 74px; border-radius: 18px; margin: 0 0 10px; background: linear-gradient(100deg, #f1ecdf 40%, #faf7ee 50%, #f1ecdf 60%) 0 0 / 220% 100%; animation: sk 1.3s linear infinite; }
   #mList .sk { margin: 10px 20px; } @keyframes sk { from { background-position: 120% 0; } to { background-position: -100% 0; } }
@@ -873,17 +883,40 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     $('grid').innerHTML = h;
   }
 
+  const guestsTxt = s => s.n + (s.n === 1 ? ' huésped' : ' huéspedes') + (s.kids ? ' ' + s.kids : '');
+  // estudios: lo que ve la chica de limpieza en su página (limpieza.html). Booking no manda hora ni número: se ponen aquí
+  const stayForm = s => `<div class="stay"><b>Para la limpieza</b><div class="sg"><label>Llegan<input type="time" id="sIn" value="${esc(s.in)}"></label><label>Se van<input type="time" id="sOut" value="${esc(s.out)}"></label>` +
+    `<label>Huéspedes<input type="number" id="sN" min="1" max="10" inputmode="numeric" value="${esc(s.n)}"></label></div>` +
+    `<label>Nota para preparar la llegada (la ve ella)<input id="sNote" maxlength="200" autocomplete="off" value="${esc(s.note)}"></label>` +
+    `<div class="msg">Sin hora, ella ve el horario normal: entrada desde las 15:00, salida hasta las 11:00.</div>` +
+    `<button id="sSave">Guardar para la limpieza</button><button class="dlink" id="sLink">Copiar enlace de su página</button><div class="msg" id="sMsg"></div></div>`;
+  function bindStay(e) {
+    $('sSave').onclick = () => {
+      $('sSave').disabled = true; $('sMsg').textContent = 'Guardando…';
+      run('setStay', e.room, e.start, { in: $('sIn').value, out: $('sOut').value, n: $('sN').value, note: $('sNote').value })
+        .then(() => { closeSheet(); toast('Guardado para la limpieza'); dayCache = {}; load(); })
+        .catch(err => { if (pinError(err)) return; $('sSave').disabled = false; $('sMsg').textContent = err.message || String(err); });
+    };
+    $('sLink').onclick = () => {
+      $('sMsg').textContent = 'Creando enlace…';
+      run('cleanerLink').then(r => (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(() => { $('sMsg').textContent = '✓ Copiado. Pégalo en su WhatsApp.'; })
+        .catch(() => { $('sMsg').innerHTML = 'Cópialo: <input style="width:100%" readonly value="' + esc(r.url) + '" onclick="this.select()">'; }))
+        .catch(err => { if (!pinError(err)) $('sMsg').textContent = err.message || String(err); });
+    };
+  }
   function openSheet(e) {
     const nights = diff(e.start, e.end);
     const link = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">abrir en la plataforma</a>');
     $('sheetBody').innerHTML = `<div class="shead">${tile('bed', ((data ? data.properties : []).find(p => p.rooms.includes(e.room)) || {}).color, e.kind === 'block')}<div><h2>${esc(e.label)}${e.direct ? '<span class="dtag">★ Por fuera</span>' : ''}</h2><div class="meta">${esc(e.room || 'Sin habitación')}</div></div></div>` +
       `<div class="dates"><div><small>Llegada</small>${pretty(e.start)}</div><div><small>Salida</small>${pretty(e.end)}</div><div><small>Noches</small>${nights}</div></div>` +
       `<div class="edit"><input id="newName" placeholder="Nombre del huésped" value="${esc(editable(e))}"><button id="saveName">Guardar</button></div><div class="msg" id="nameMsg"></div>` +
+      (e.stay ? stayForm(e.stay) : '') +
       (e.desc ? `<pre>${link(e.desc)}</pre>` : '') +
       (/^(Bentagache|Raymond)\b/.test(e.room || '') && e.kind !== 'block' ? '<button class="dlink" id="doorLnk">Copiar enlace de puertas para el huésped</button><div class="msg" id="doorMsg"></div>' : '') +
       (e.direct ? '<button class="del" id="delBk">Eliminar reserva</button><div id="delBox"></div>' : '');
     if (!$('sheet').classList.contains('open')) { navPush(); sheetPushed = true; }
-    $('sheet').classList.add('open');
+    $('sheet').classList.add('open'); $('sheet').scrollTop = 0;
+    if (e.stay) bindStay(e);
     if ($('doorLnk')) $('doorLnk').onclick = () => {
       $('doorMsg').textContent = 'Creando enlace…';
       run('doorLink', e.id).then(r => {
@@ -931,22 +964,27 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   // ---- side panel: check-outs and check-ins of one day (default: tomorrow) ----
   let dayIso = add(todayIso(), 1), dayCache = {};
   const rank = {}; let rk = 0;
-  function loadDay() {
-    if (!PIN) return showLock('');
+  let dayBusy = false, dayLate = false;   // dayBusy: se está deslizando; no se redibuja hasta que pare
+  const dayData = iso => data && add(iso, -1) >= data.from && add(iso, 1) <= data.to ? data : dayCache[iso];
+  function dayHead() {
     const d = D(dayIso), t = todayIso(), off = diff(t, dayIso);
     $('dWhen').textContent = off === 0 ? 'Hoy' : off === 1 ? 'Mañana' : off === -1 ? 'Ayer' : (off > 0 ? 'Dentro de ' + off + ' días' : 'Hace ' + -off + ' días');
     $('dDate').textContent = `${WD[d.getUTCDay()].replace('.', '')} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  }
+  function loadDay() {
+    if (!PIN) return showLock('');
+    if (dayBusy) { dayLate = true; return; }
+    dayHead();
     // use what is already loaded (main view or an earlier visit); only the ↻ button fetches again
-    if (data && add(dayIso, -1) >= data.from && add(dayIso, 1) <= data.to) return renderDay(data);
-    if (dayCache[dayIso]) return renderDay(dayCache[dayIso]);
+    if (dayData(dayIso)) return renderDay(dayData(dayIso));
     $('dList').innerHTML = '<h3>Salidas y llegadas</h3>' + SK;
     const want = dayIso;
-    const ok = res => { dayCache[want] = res; if (want === dayIso) renderDay(res); };
+    const ok = res => { dayCache[want] = res; if (want === dayIso) loadDay(); };
     const fail = e => { if (pinError(e)) return; $('dList').innerHTML = `<div class="err">${esc(e && e.message || e)}</div>`; };
     if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getData(PIN, add(dayIso, -1), add(dayIso, 1));
     else if (window.PREVIEW) ok(window.PREVIEW(add(dayIso, -1), add(dayIso, 1)));
   }
-  function renderDay(res) {
+  function dayHtml(res, dayIso) {
     const colorOf = {};
     res.properties.forEach(p => p.rooms.forEach(r => { colorOf[r] = p.color; if (!(r in rank)) rank[r] = rk++; }));
     const order = (a, b) => (a.kind === 'block') - (b.kind === 'block') || ((rank[a.room] ?? 999) - (rank[b.room] ?? 999)) || a.room.localeCompare(b.room);
@@ -959,14 +997,20 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const item = (e, i, isOut) => {
       const n = diff(e.start, e.end);
       const turn = e.kind !== 'block' && (isOut ? inRooms.has(e.room) : outRooms.has(e.room));
-      const sub = [plat(e), n + (n === 1 ? ' noche' : ' noches'), isOut ? 'llegó ' + pretty(e.start) : 'sale ' + pretty(e.end)].filter(Boolean).join(' · ');
+      const sub = [plat(e), n + (n === 1 ? ' noche' : ' noches'), isOut ? 'llegó ' + pretty(e.start) : 'sale ' + pretty(e.end),
+        e.stay && e.stay.n ? guestsTxt(e.stay) : '', e.stay && (isOut ? e.stay.out && 'sale a las ' + e.stay.out : e.stay.in && 'llega a las ' + e.stay.in)].filter(Boolean).join(' · ');
       return `<div class="it ${e.kind}" data-l="${isOut ? 'o' : 'i'}${i}">${tile(isOut ? 'out' : 'in', colorOf[e.room] || '#5f6368', e.kind === 'block')}` +
         `<div><div><b>${esc(e.room || 'Sin habitación')}</b> · <span class="who">${esc(name(e))}</span></div><div class="sub">${esc(sub)}</div>` +
-        (turn ? `<div class="turn">${isOut ? 'Entra otro huésped el mismo día' : 'Sale otro huésped el mismo día'}</div>` : '') + '</div></div>';
+        (turn ? `<div class="turn">${isOut ? 'Entra otro huésped el mismo día' : 'Sale otro huésped el mismo día'}</div>` : '') +
+        (e.stay && !e.stay.n && !isOut ? '<div class="turn need">Falta el nº de huéspedes (limpieza)</div>' : '') + '</div></div>';
     };
     const sec = (title, list, isOut) => `<h3>${title}<span class="n">${list.filter(e => e.kind !== 'block').length}</span></h3>` +
       (list.length ? list.map((e, i) => item(e, i, isOut)).join('') : '<div class="none">Ninguna</div>');
-    $('dList').innerHTML = sec('Salidas (check-out)', outs, true) + sec('Llegadas (check-in)', ins, false);
+    return { outs, ins, html: sec('Salidas (check-out)', outs, true) + sec('Llegadas (check-in)', ins, false) };
+  }
+  function renderDay(res) {
+    const { outs, ins, html } = dayHtml(res, dayIso);
+    $('dList').innerHTML = html;
     $('dList').querySelectorAll('.it').forEach(el => el.onclick = () => {
       const l = el.dataset.l; openSheet((l[0] === 'o' ? outs : ins)[+l.slice(1)]);
     });
@@ -1553,19 +1597,36 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   });
 
   // Recap: deslizar = día anterior / siguiente
-  hSwipe($('dBody'), {
-    can: e => tab === 'day' && !noDrag(e),
+  // El día de al lado ya está dibujado junto al actual y los dos se mueven con el dedo: nunca hay un hueco en blanco.
+  let peek = null, peekSg = 0;
+  function peekDay(sg) {   // sg > 0: se arrastra a la derecha → entra por la izquierda el día anterior
+    if (peek && peekSg === sg) return;
+    if (peek) peek.remove();
+    const el = $('dBody'), iso = add(dayIso, sg > 0 ? -1 : 1), res = dayData(iso);
+    peek = el.cloneNode(true); peekSg = sg;
+    peek.querySelector('#dList').innerHTML = res ? dayHtml(res, iso).html : '<h3>Salidas y llegadas</h3>' + SK;
+    if ($('tNew')) peek.querySelector('#tNew').value = $('tNew').value;
+    peek.setAttribute('aria-hidden', 'true');
+    peek.style.cssText = `position:absolute;left:${el.offsetLeft}px;top:${el.offsetTop}px;width:${el.offsetWidth}px;height:${el.offsetHeight}px;pointer-events:none`;
+    el.after(peek); peek.scrollTop = 0;   // va detrás del original: $('…') sigue encontrando el original
+  }
+  let dayFin = null;   // termina al instante la animación en curso (si se vuelve a deslizar deprisa)
+  hSwipe($('day'), {
+    can: e => { if (tab !== 'day') return false; if (dayFin) dayFin(); return !noDrag(e); },
     dir: dx => dx !== 0,
-    start: () => { $('dBody').style.transition = ''; },
-    move: dx => { $('dBody').style.transform = `translateX(${dx}px)`; },
+    start: () => { dayBusy = true; },
+    move: dx => { const sg = Math.sign(dx) || peekSg || 1; peekDay(sg); $('dBody').style.transform = `translateX(${dx}px)`; peek.style.transform = `translateX(${dx - sg * W()}px)`; },
     end: (go, dx, vel) => {
-      const el = $('dBody'), w = W(), sg = Math.sign(dx);
-      if (!go) return slideTo(el, 0, msFor(dx, vel));
-      slideTo(el, sg * w, msFor(w - Math.abs(dx), vel), () => {
-        dayIso = add(dayIso, sg > 0 ? -1 : 1); loadDay(); el.scrollTop = 0;
-        el.style.transition = 'none'; el.style.transform = `translateX(${-sg * w * 0.6}px)`; void el.offsetWidth;
-        slideTo(el, 0, 220);
-      });
+      const el = $('dBody'), w = W(), sg = Math.sign(dx) || 1;
+      peekDay(sg); el.style.pointerEvents = 'none';
+      if (go) { dayIso = add(dayIso, sg > 0 ? -1 : 1); dayHead(); }
+      dayFin = () => {
+        dayFin = null; dayBusy = false; stopSlide(el); if (peek) { stopSlide(peek); }
+        if (go || dayLate) { dayLate = false; loadDay(); if (go) el.scrollTop = 0; }
+        el.style.transform = el.style.pointerEvents = ''; if (peek) peek.remove(); peek = null; peekSg = 0;
+      };
+      const ms = Math.min(230, msFor(go ? w - Math.abs(dx) : dx, vel));
+      slideTo(peek, go ? 0 : -sg * w, ms); slideTo(el, go ? sg * w : 0, ms, () => dayFin && dayFin());
     }
   });
 
@@ -1677,7 +1738,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       if (e.touches.length !== 1 || ptr.classList.contains('spin') || $('lock').classList.contains('open') || document.body.classList.contains('typing')) return;
       pulling = window.PULLING = atTop(e.target); decided = false; ready = false; dist = 0;
       y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
-      if (pulling) { tgt = e.target; tgt.addEventListener('touchmove', move, { passive: false }); tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', end); }
+      if (pulling) { tgt = e.target; tgt.addEventListener('touchmove', move, { passive: false, capture: true }); tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', end); }
     }, { passive: true });
     let lastMove = 0;
     function move(e) {
@@ -1692,7 +1753,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     }
     document.addEventListener('touchmove', move, { passive: false });
     function end() {
-      if (tgt) { tgt.removeEventListener('touchmove', move); tgt.removeEventListener('touchend', end); tgt.removeEventListener('touchcancel', end); tgt = null; }
+      if (tgt) { tgt.removeEventListener('touchmove', move, true); tgt.removeEventListener('touchend', end); tgt.removeEventListener('touchcancel', end); tgt = null; }
       window.PULLING = false; setTimeout(() => window.flushRefresh && flushRefresh(), 1500);
       if (!pulling) return; pulling = false;
       if (!ready) return hide();
