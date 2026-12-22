@@ -13,11 +13,16 @@
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbyuiqs2txlGSNSJP3uerXycoMF5bu30pi51RF6RhzpiYAGJXRFXHgSJHC3DwUwL8UHZpg/exec';
   function call(fn, args) {
-    return fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
-      .catch(() => { throw new Error('Sin conexión con el servidor. Revisa internet y vuelve a intentarlo.'); })
+    // las lecturas se cortan a los 45 s (con mala cobertura se quedaban «Cargando…» para siempre); lo que envía o crea algo, nunca
+    const read = /^(get|doorList$|aiJob$|checkPin$)/.test(fn), ctl = read && window.AbortController ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 45000) : 0;
+    const lost = m => { const e = new Error(m); e.noAnswer = true; return e; };   // noAnswer: no se sabe si el servidor lo ha hecho
+    return fetch(EXEC, { signal: ctl ? ctl.signal : undefined, method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
       .then(r => r.text())
+      .catch(() => { throw lost('Sin conexión con el servidor. Revisa internet y vuelve a intentarlo.'); })
+      .finally(() => clearTimeout(timer))
       .then(t => {
-        let j; try { j = JSON.parse(t); } catch (e) { throw new Error('El servidor de Google ha fallado. Vuelve a intentarlo en un momento.'); }
+        let j; try { j = JSON.parse(t); } catch (e) { throw lost('El servidor de Google ha fallado. Vuelve a intentarlo en un momento.'); }
         if (j.error) throw new Error(j.error);
         return j.r;
       });
@@ -119,6 +124,7 @@
   .sw.block { background: repeating-linear-gradient(135deg, #d9d9d9 0 3px, #f0f0f0 3px 6px); }
   .sw.booking { background: #fff; border: 2px solid #555; }
   #status { font-size: 12px; color: var(--muted); }
+  #status.stale { color: #b3261e !important; }
   #wrap { position: relative; overflow: auto; flex: 1; min-height: 0; }
   #grid { position: relative; min-width: max-content; }
   .hrow { position: sticky; top: 0; z-index: 5; display: flex; background: var(--bg); border-bottom: 1px solid var(--line); }
@@ -539,6 +545,14 @@
   .dlogh { margin: 16px 0 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .dlog { font-size: 13px; color: var(--muted); padding: 2px 0; }
   .dlink { width: 100%; margin-top: 14px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 12px; font-weight: 700; color: var(--accent); }
 
+  /* Reservar: habitaciones libres en las fechas elegidas */
+  #pFree .fl { font-size: 13px; color: var(--muted); margin: 14px 0 8px; }
+  #pFree .busy { font-size: 14px; font-weight: 600; color: #b3261e; margin-top: 14px; }
+  #pFree .fr { display: flex; flex-wrap: wrap; gap: 8px; }
+  #pFree .fr button { padding: 9px 13px; font-size: 14px; }
+  #pFree .fr button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
   /* ===== PC (pantalla ancha + ratón). El móvil nunca cumple esta condición: nada de aquí le afecta ===== */
   #mPick, #newBk, #pBack { display: none; }
   @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
@@ -624,6 +638,7 @@
   <div id="pForm">
     <label for="pRoom">Habitación</label><select id="pRoom"></select>
     <div class="two"><div><label for="pIn">Llegada</label><input type="date" id="pIn"></div><div><label for="pOutD">Salida</label><input type="date" id="pOutD"></div></div>
+    <div id="pFree"></div>
     <label>Huéspedes</label><div class="seg" id="pG"><button data-g="1" class="on">1</button><button data-g="2">2</button><button data-g="3">3</button><button data-g="4">4</button></div>
     <button id="pGo">Calcular precio</button>
     <div id="pOut"></div>
@@ -669,18 +684,58 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   const pretty = s => { const d = D(s); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`; };
 
   let start = add(todayIso(), -2), span = 92, data = null;
+  let loadSeq = 0, loadedAt = 0, curDay = todayIso(), shown = null;   // shown: periodo que se ve ahora mismo
+
+  // ¿los datos cargados cubren el periodo pedido? Si no, no se dibuja: un hueco sin datos parecería una habitación libre
+  const covers = () => !!data && start >= data.from && add(start, span) <= data.to;
+  // la app se queda abierta de un día para otro: «hoy» y «mañana» avanzan solos si no se había elegido otra fecha
+  function rollDay() {
+    const t = todayIso(); if (t === curDay) return;
+    if (start === add(curDay, -2)) start = add(t, -2);
+    if (dayIso === add(curDay, 1)) dayIso = add(t, 1);
+    curDay = t;
+  }
+  // última copia del calendario en este dispositivo: se enseña al abrir mientras llega la buena (y si no hay internet)
+  const CAL_KEY = 'albusCal1';
+  const saveCal = () => { try { localStorage.setItem(CAL_KEY, JSON.stringify(data)); } catch (e) {} };
+  function dropCal() { try { localStorage.removeItem(CAL_KEY); } catch (e) {} }
+  function restoreCal() {
+    try { data = JSON.parse(localStorage.getItem(CAL_KEY) || 'null'); } catch (e) { data = null; }
+    if (!data || !data.properties || !data.events || !covers()) { data = null; return; }
+    render();
+  }
+  function setStatus(stale) {
+    const u = data ? data.updated : '', hm = u.slice(11, 16), old = u && u.slice(0, 10) !== todayIso() ? pretty(u.slice(0, 10)) + ' ' : '';
+    $('status').textContent = stale ? 'Sin actualizar · ' + old + hm : hm;
+    $('status').title = stale ? 'No se ha podido actualizar. Datos de ' + old + hm : 'Actualizado ' + hm;
+    $('status').classList.toggle('stale', !!stale);
+  }
 
   function load() {
     if (!PIN) return showLock('');   // never ask the server without a PIN (wrong tries lock everyone out)
-    $('status').textContent = 'Cargando…';
-    const from = add(start, -1), to = add(start, span + 1);
-    const ok = res => { res.from = from; res.to = to; data = res; render(); $('status').textContent = res.updated.slice(11, 16); $('status').title = 'Actualizado ' + res.updated.slice(11); if (tab === 'day') loadDay(); };
-    const fail = e => { if (pinError(e)) return; $('grid').innerHTML = `<div class="err">${esc(e && e.message || e)}</div>`; $('status').textContent = ''; };
+    rollDay();
+    $('status').classList.remove('stale'); $('status').textContent = 'Cargando…';
+    const seq = ++loadSeq, home = start === add(curDay, -2) && span === 92;
+    const from = add(start, -1), to = add(start, span + 15);   // 2 semanas de más: la copia guardada sigue sirviendo días después
+    const ok = res => {
+      if (seq !== loadSeq) return;   // ya se ha pedido otro periodo: esta respuesta llega tarde
+      res.from = from; res.to = to; data = res; loadedAt = Date.now(); if (home) saveCal();
+      render(); setStatus(false); if (tab === 'day') loadDay(); if (tab === 'pri') showFree();
+    };
+    const fail = e => {
+      if (seq !== loadSeq || pinError(e)) return;
+      const m = e && e.message || String(e);
+      if (!data || !shown) { $('grid').innerHTML = `<div class="err">${esc(m)}</div>`; $('status').textContent = ''; return; }
+      if (!covers()) { start = shown.start; span = shown.span; render(); toast(m); }   // se queda en el periodo que sí tiene datos
+      setStatus(true);
+    };
     if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getData(PIN, from, to);
     else if (window.PREVIEW) ok(window.PREVIEW(from, to));
   }
 
   function render() {
+    if (!covers()) return;
+    shown = { start, span };
     const css = getComputedStyle(document.documentElement);
     const W = parseFloat(css.getPropertyValue('--day'));
     const today = todayIso();
@@ -838,35 +893,35 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       const l = el.dataset.l; openSheet((l[0] === 'o' ? outs : ins)[+l.slice(1)]);
     });
   }
-  $('dReload').onclick = () => { dayCache = {}; data = null; tasks = null; load(); loadDay(); loadTasks(); };
+  $('dReload').onclick = () => { dayCache = {}; load(); loadDay(); loadTasks(true); };
   $('dPrev').onclick = () => { dayIso = add(dayIso, -1); loadDay(); };
   $('dNext').onclick = () => { dayIso = add(dayIso, 1); loadDay(); };
   document.addEventListener('keydown', k => { if (k.key === 'Escape') closeSheet(); });
 
   // ---- tasks (Google Tasks "AlbusHouse", read-only) ----
   let tasks = null;
-  function loadTasks() {
+  function loadTasks(force) {
     if (!PIN) return;
-    if (tasks) return renderTasks();
-    $('tasks').innerHTML = '<h3>Tareas pendientes</h3><div class="none">Cargando…</div>';
+    if (tasks) { if (!force) return renderTasks(); }   // al actualizar se quedan a la vista hasta que llegan las nuevas
+    else $('tasks').innerHTML = '<h3>Tareas pendientes</h3><div class="none">Cargando…</div>';
     const ok = res => { tasks = res; renderTasks(); };
-    const fail = e => { if (pinError(e)) return; $('tasks').innerHTML = `<h3>Tareas pendientes</h3><div class="err" style="padding:8px 0">${esc(e && e.message || e)}</div>`; };
+    const fail = e => { if (pinError(e)) return; if (tasks) return renderTasks(); $('tasks').innerHTML = `<h3>Tareas pendientes</h3><div class="err" style="padding:8px 0">${esc(e && e.message || e)}</div>`; };
     if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getTasks(PIN);
     else if (window.PREVIEW_TASKS) ok(window.PREVIEW_TASKS());
   }
   function renderTasks() {
     const t = tasks.tasks || [];
-    const typed = $('tNew') ? $('tNew').value : '';
+    const typed = $('tNew') ? $('tNew').value : '', focus = document.activeElement === $('tNew') && !!$('tNew');
     $('tasks').innerHTML = `<h3>Tareas pendientes<span class="n">${t.length}</span></h3>` +
       `<div class="tadd"><input id="tNew" placeholder="Nueva tarea…" enterkeyhint="done" autocomplete="off"><button id="tAdd">Añadir</button></div>` +
       (tasks.missing ? '<div class="none">No se encuentra la lista «AlbusHouse».</div>' :
        t.length ? t.map((x, i) => `<div class="tk" data-i="${i}"><button class="chk" aria-label="Marcar como hecha"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></button>` +
          `<div class="tx"><b>${esc(x.title)}</b>${x.notes ? `<div>${esc(x.notes)}</div>` : ''}</div></div>`).join('') : '<div class="none">Nada pendiente.</div>');
-    $('tNew').value = typed;
+    $('tNew').value = typed; if (focus) $('tNew').focus();
     const addNew = () => {
       const title = $('tNew').value.trim(); if (!title) { $('tNew').focus(); return; }
       $('tAdd').disabled = true; $('tAdd').textContent = 'Añadiendo…';
-      run('addTask', title, '', '').then(() => { $('tNew').value = ''; tasks = null; loadTasks(); toast('Tarea añadida'); })
+      run('addTask', title, '', '').then(() => { $('tNew').value = ''; loadTasks(true); toast('Tarea añadida'); })
         .catch(e => { $('tAdd').disabled = false; $('tAdd').textContent = 'Añadir'; if (!pinError(e)) toast(e.message || String(e)); });
     };
     $('tAdd').onclick = addNew;
@@ -877,7 +932,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       el.classList.add('done');
       run('completeTask', task.id, false).then(() => {
         setTimeout(() => { el.classList.add('gone'); setTimeout(() => { tasks.tasks = tasks.tasks.filter(x => x !== task); renderTasks(); }, 260); }, 700);
-        toast('Tarea completada', 'Deshacer', () => run('completeTask', task.id, true).then(() => { tasks = null; loadTasks(); }).catch(e => { if (!pinError(e)) toast(e.message || String(e)); }));
+        toast('Tarea completada', 'Deshacer', () => run('completeTask', task.id, true).then(() => loadTasks(true)).catch(e => { if (!pinError(e)) toast(e.message || String(e)); }));
       }).catch(e => { el.classList.remove('done'); if (!pinError(e)) toast(e.message || String(e)); });
     });
   }
@@ -894,6 +949,14 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   // ---- messages (Gmail, read-only) ----
   let msgs = null, openKey = '';
   const drafts = {}, draftTasks = {};
+  // estado de cada conversación aparte de lo dibujado: una recarga a mitad de envío no puede volver a activar «Enviar»
+  const hints = {}, notes = {}, sending = {}, drafting = {};
+  function say(key, text) { notes[key] = text; if (openKey === key && $('cMsg')) $('cMsg').textContent = text; }
+  function syncCompose() {
+    if (!$('cSend')) return;
+    $('cSend').disabled = $('cText').readOnly = !!sending[openKey];
+    $('cDraft').disabled = !!(sending[openKey] || drafting[openKey]);
+  }
   // llamada al servidor como promesa (en la vista previa local: window.PREVIEW_SRV)
   function run(fn, ...args) {
     return new Promise((res, rej) => {
@@ -930,7 +993,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     $('mStatus').textContent = 'Cargando…';
     if (!msgs) $('mList').innerHTML = '<div class="note">Cargando mensajes…</div>';
     const ok = res => { msgs = res; $('mStatus').textContent = 'Actualizado ' + res.updated; renderMsgs(); };
-    const fail = e => { if (pinError(e)) return; $('mStatus').textContent = ''; $('mList').innerHTML = `<div class="err">${esc(e && e.message || e)}</div>`; };
+    const fail = e => { if (pinError(e)) return; if (msgs) { $('mStatus').textContent = 'Sin actualizar · ' + msgs.updated; return; } $('mStatus').textContent = ''; $('mList').innerHTML = `<div class="err">${esc(e && e.message || e)}</div>`; };
     if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getMessages(PIN);
     else if (window.PREVIEW_MSGS) ok(window.PREVIEW_MSGS());
   }
@@ -952,14 +1015,15 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         `<div class="sub"><span class="ptag ${t.platform}">${t.platform === 'airbnb' ? 'Airbnb' : 'Booking'}</span>${t.answered ? '<span class="st ok">✓ Contestado</span>' : '<span class="st no">Sin contestar</span>'} ${esc(stay(t))}</div>` +
         `<div class="prev">${last.me ? 'Tú: ' : ''}${esc(last.text.replace(/\s+/g, ' '))}</div></div></div>`;
     }).join('') : '<div class="note">No hay mensajes en los últimos 45 días.</div>') +
-      '<div class="note">Mensajes de huéspedes que llegan al correo de albushouselp (últimos 45 días). Salen tus respuestas enviadas desde esta app; las escritas en Airbnb o Booking no: marca esas conversaciones como contestadas.</div>' +
+      '<div class="note">Mensajes de huéspedes que llegan al correo de albushouselp (últimos 45 días). Salen tus respuestas enviadas desde esta app. Las escritas en Airbnb o Booking no llegan al correo: esas conversaciones siguen como «Sin contestar».</div>' +
       (msgs.diag && msgs.diag.pending ? `<div class="note">Faltan ${msgs.diag.pending} correos por leer: pulsa ↻ en un minuto.</div>` : '') +
       (msgs.diag && (!th.length || msgs.diag.errors) ? `<div class="note" id="mDiag">Diagnóstico: ${msgs.diag.listed} correos encontrados, ${msgs.diag.parsed + msgs.diag.cached} leídos, ${msgs.diag.skipped} descartados, ${msgs.diag.errors} errores${msgs.diag.firstError ? ' · ' + esc(msgs.diag.firstError) : ''}</div>` : '');
     $('mList').querySelectorAll('.th').forEach(el => el.onclick = () => {
-      if (DESK.matches) { if (openKey === el.dataset.k) return; openKey = el.dataset.k; markSel(); renderThread(); return; }   // PC: se abre al lado, sin animación
-      navPush(); openKey = el.dataset.k; renderThread(); slideInThread();
+      if (DESK.matches) { if (openKey === el.dataset.k) return; openKey = el.dataset.k; cleanNote(); markSel(); renderThread(); return; }   // PC: se abre al lado, sin animación
+      navPush(); openKey = el.dataset.k; cleanNote(); renderThread(); slideInThread();
     });
   }
+  const cleanNote = () => { if (!sending[openKey] && !drafting[openKey]) delete notes[openKey]; };   // al abrir un chat no sale el aviso de la vez anterior
   function markSel() { $('mList').querySelectorAll('.th').forEach(el => el.classList.toggle('sel', el.dataset.k === openKey)); }
   function renderThread() {
     const t = msgs.threads.find(x => x.key === openKey);
@@ -980,40 +1044,47 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
        : '<div class="note">Esta conversación no tiene dirección de respuesta por correo: contesta en la plataforma.</div>');
     const sc = $('mScroll'); sc.scrollTop = keep >= 0 ? keep : sc.scrollHeight;   // al actualizarse no pierde por dónde ibas leyendo
     $('tBack').onclick = () => closeThread();
-    const mark = on => run('setAnswered', openKey, on, t.messages.filter(x => !x.me).pop().date)
-      .then(() => { t.answered = on; t.markedAnswered = on; renderThread(); }).catch(e => { if (!pinError(e)) alert(e.message || e); });
-    if ($('mMark')) $('mMark').onclick = () => mark(true);
-    if ($('mUnmark')) $('mUnmark').onclick = () => mark(false);
     if (!t.canReply) return;
     showDraftTasks(t.key);
-    $('cText').oninput = () => { drafts[t.key] = $('cText').value; resetSend(); fitBox($('cText')); };
+    $('cHint').value = hints[t.key] || ''; $('cMsg').textContent = notes[t.key] || ''; syncCompose();
+    $('cHint').oninput = () => { hints[t.key] = $('cHint').value; };
+    $('cText').oninput = () => { drafts[t.key] = $('cText').value; if (!drafting[t.key]) say(t.key, ''); resetSend(); fitBox($('cText')); };
     $('cText').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('cSend').click(); } };   // PC: Ctrl+Enter = Enviar (pide confirmar igual)
     fitBox($('cText'));
     $('cDraft').onclick = () => {
       const key = t.key;
-      $('cDraft').disabled = true; $('cMsg').textContent = 'La IA está escribiendo…';
-      aiRun('requestDraft', [key, $('cHint').value.trim()], s => { if (openKey === key) $('cMsg').textContent = s; })
+      if (drafting[key] || sending[key]) return;
+      drafting[key] = true; say(key, 'La IA está escribiendo…'); syncCompose();
+      aiRun('requestDraft', [key, $('cHint').value.trim()], s => say(key, s))
         .then(text => {
           const parts = text.split(/\n?-{3}TAREAS-{3}\n?/);
           drafts[key] = parts[0].trim();
           draftTasks[key] = (parts[1] || '').split('\n').map(l => l.trim()).filter(Boolean);
-          if (openKey === key) { $('cText').value = drafts[key]; fitBox($('cText')); showDraftTasks(key); $('cMsg').textContent = 'Borrador listo. Revísalo y pulsa Enviar.'; $('cDraft').disabled = false; resetSend(); }
+          say(key, 'Borrador listo. Revísalo y pulsa Enviar.');
+          if (openKey === key && $('cText')) { $('cText').value = drafts[key]; fitBox($('cText')); showDraftTasks(key); resetSend(); }
         })
-        .catch(e => { if (openKey === key && !pinError(e)) { $('cMsg').textContent = e.message || String(e); $('cDraft').disabled = false; } });
+        .catch(e => { if (!pinError(e)) say(key, e.message || String(e)); })
+        .then(() => { delete drafting[key]; syncCompose(); });
     };
     $('cSend').onclick = () => {
-      const text = $('cText').value.trim();
-      if (!text) { $('cMsg').textContent = 'El mensaje está vacío.'; return; }
+      const key = t.key, text = $('cText').value.trim();
+      if (sending[key]) return;
+      if (!text) { say(key, 'El mensaje está vacío.'); return; }
       if (!$('cSend').classList.contains('sure')) { const b = $('cSend'); b.classList.add('sure'); b.textContent = '¿Enviar?'; const at = b.dataset.at = String(Date.now());
         setTimeout(() => { if (b.dataset.at === at && b.classList.contains('sure') && !b.disabled) resetSend(); }, 4000); return; }   // como Abrir en Puertas: 2º toque en 4 s
-      $('cSend').disabled = true; $('cMsg').textContent = 'Enviando…';
-      run('sendReply', t.key, text).then(r => {
-        t.messages.push({ id: r.id, date: r.date, text: text, me: true });
-        t.answered = true; t.markedAnswered = false; t.last = r.date;
-        delete drafts[t.key]; delete draftTasks[t.key];
-        if (openKey === t.key) shownKey = '';   // baja hasta el mensaje recién enviado
-        renderMsgs(); if (openKey === t.key && $('cMsg')) { $('cMsg').textContent = '✓ Enviado por ' + (t.platform === 'airbnb' ? 'Airbnb' : 'Booking') + '.'; $('mScroll').scrollTop = $('mScroll').scrollHeight; }
-      }).catch(e => { $('cSend').disabled = false; resetSend(); if (!pinError(e)) $('cMsg').textContent = e.message || String(e); });
+      drafts[key] = $('cText').value; sending[key] = true; say(key, 'Enviando…'); syncCompose();
+      run('sendReply', key, text).then(r => {
+        delete sending[key]; delete drafts[key]; delete draftTasks[key]; delete hints[key];
+        say(key, '✓ Enviado por ' + (t.platform === 'airbnb' ? 'Airbnb' : 'Booking') + '.');
+        const now = msgs && msgs.threads.find(x => x.key === key);   // la lista puede haberse recargado mientras se enviaba
+        if (now && !now.messages.some(m => m.id === r.id)) now.messages.push({ id: r.id, date: r.date, text: text, me: true });
+        if (now) { now.answered = true; now.markedAnswered = false; now.last = r.date; }
+        if (openKey === key) shownKey = '';   // baja hasta el mensaje recién enviado
+        if (msgs) renderMsgs();
+      }).catch(e => {
+        delete sending[key]; syncCompose(); if (openKey === key) resetSend();
+        if (!pinError(e)) say(key, e.noAnswer ? 'No hay respuesta del servidor: puede que sí se haya enviado. Actualiza y mira la conversación antes de repetirlo.' : e.message || String(e));
+      });
     };
   }
   // La caja de texto crece con el texto: hasta ~45 % del alto visible (60 % con el teclado abierto); luego scroll dentro.
@@ -1049,7 +1120,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     box.querySelectorAll('button').forEach(b => b.onclick = () => {
       const [title, notes] = draftTasks[key][+b.dataset.i].split('|').map(x => (x || '').trim());
       b.disabled = true; b.textContent = 'Añadiendo…';
-      run('addTask', title, notes || '', '').then(() => { b.textContent = '✓ Añadida'; }).catch(e => { b.disabled = false; b.textContent = 'Añadir tarea'; if (!pinError(e)) alert(e.message || e); });
+      run('addTask', title, notes || '', '').then(() => { b.textContent = '✓ Añadida'; }).catch(e => { b.disabled = false; b.textContent = 'Añadir tarea'; if (!pinError(e)) toast(e.message || String(e)); });
     });
   }
   $('mBack').onclick = () => closeThread();
@@ -1058,11 +1129,38 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   // ---- direct price (public Airbnb price × 0.85, rounded up to 5 €) ----
   let pGuests = 1, pRooms = null;
   const eur = n => (Math.round(n * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+  // el precio calculado solo vale para esa habitación, fechas y huéspedes: si algo cambia, se borra (lo escrito a mano se queda)
+  let priceSeq = 0, autoPrice = '';
+  function priceStale() {
+    priceSeq++; $('pOut').innerHTML = ''; syncPriceBtn();
+    if (autoPrice && $('bPrice').value === autoPrice) $('bPrice').value = '';
+    autoPrice = '';
+  }
+  // qué habitaciones están libres en las fechas elegidas (Raymond Full choca con Raymond 1-4 y al revés)
+  let freeSeq = 0;
+  function showFree() {
+    const ci = $('pIn').value, co = $('pOutD').value, box = $('pFree'), seq = ++freeSeq;
+    if (!ci || !co || co <= ci || !PIN) { box.innerHTML = ''; return; }
+    const draw = res => {
+      if (seq !== freeSeq) return;
+      const busy = new Set(res.events.filter(e => e.start < co && e.end > ci && !/❌|cancelad/i.test(e.label)).map(e => e.room));
+      const free = res.properties.flatMap(p => p.rooms.filter(r => !busy.has(r) && !p.rooms.some(x => x !== r && busy.has(x) && (/full/i.test(r) || /full/i.test(x)))));
+      const sel = $('pRoom').value;
+      box.innerHTML = (sel && !free.includes(sel) ? `<div class="busy">${esc(sel)} está ocupada en esas fechas.</div>` : '') +
+        (free.length ? '<div class="fl">Libres en esas fechas</div><div class="fr">' + free.map(r => `<button type="button" data-r="${esc(r)}"${r === sel ? ' class="on"' : ''}>${esc(r)}</button>`).join('') + '</div>' : '<div class="fl">No queda ninguna habitación libre en esas fechas.</div>');
+      box.querySelectorAll('button').forEach(b => b.onclick = () => { $('pRoom').value = b.dataset.r; $('pRoom').onchange(); });
+    };
+    if (data && ci >= data.from && co <= data.to) return draw(data);
+    box.innerHTML = '<div class="fl">Mirando qué está libre…</div>';
+    run('getData', ci, co).then(draw).catch(e => { if (seq === freeSeq && !pinError(e)) box.innerHTML = '<div class="fl">No se ha podido mirar qué está libre.</div>'; });
+  }
   function loadPriceRooms() {
     if (!$('pIn').value) { $('pIn').value = add(todayIso(), 1); $('pOutD').value = add(todayIso(), 3); }
+    showFree();
     if (pRooms || !PIN) return;
-    const ok = rooms => { pRooms = rooms; let last = ''; try { last = localStorage.getItem('albusPriceRoom') || ''; } catch (e) {}
-      $('pRoom').innerHTML = rooms.all.map(r => `<option${r === last ? ' selected' : ''}>${esc(r)}</option>`).join(''); syncPriceBtn(); };
+    const ok = rooms => { pRooms = rooms; let last = $('pRoom').value;   // al recargar se respeta la habitación elegida
+      if (!last) try { last = localStorage.getItem('albusPriceRoom') || ''; } catch (e) {}
+      $('pRoom').innerHTML = rooms.all.map(r => `<option${r === last ? ' selected' : ''}>${esc(r)}</option>`).join(''); syncPriceBtn(); showFree(); };
     const fail = e => { if (!pinError(e)) $('pOut').innerHTML = `<div class="err" style="padding:0">${esc(e && e.message || e)}</div>`; };
     if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getPriceRooms(PIN);
     else if (window.PREVIEW_PRICE) ok({ all: ['Sevilla 1', 'Raymond 1', 'Sol 3', 'Albareda'], priced: ['Sevilla 1', 'Raymond 1', 'Sol 3'] });
@@ -1071,7 +1169,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const can = pRooms && pRooms.priced.indexOf($('pRoom').value) >= 0;
     $('pGo').disabled = !can; $('pGo').textContent = can ? 'Calcular precio' : 'Sin anuncio de Airbnb: pon el precio a mano';
   }
-  $('pRoom').onchange = () => { syncPriceBtn(); $('pOut').innerHTML = ''; };
+  $('pRoom').onchange = () => { priceStale(); showFree(); };
   function createBk(force) {
     const b = { room: $('pRoom').value, checkIn: $('pIn').value, checkOut: $('pOutD').value, guests: pGuests,
       name: $('bName').value.trim(), price: $('bPrice').value.trim(), note: $('bNote').value.trim() };
@@ -1088,22 +1186,25 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         return;
       }
       $('bMsg').innerHTML = `<span style="color:#0b8043;font-weight:700">✓ Reserva creada:</span> ${esc(b.room)} · ${esc(b.name)} · ${pretty(b.checkIn)} → ${pretty(b.checkOut)}`;
-      $('bName').value = ''; $('bNote').value = ''; $('bPrice').value = '';
-      data = null; dayCache = {}; load();
+      $('bName').value = ''; $('bNote').value = ''; $('bPrice').value = ''; autoPrice = '';
+      dayCache = {}; load();
     };
     const fail = e => { $('bGo').disabled = false; if (!pinError(e)) $('bMsg').innerHTML = `<span style="color:#b3261e">${esc(e && e.message || e)}</span>`; };
     if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).createBooking(PIN, b, !!force);
     else ok(force ? { created: true } : { created: false, clashes: [{ title: '[Raymond 1] Airbnb · Prueba', start: b.checkIn, end: b.checkOut }] });
   }
   $('bGo').onclick = () => createBk(false);
-  $('pG').querySelectorAll('button').forEach(b => b.onclick = () => { pGuests = +b.dataset.g; $('pG').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
-  $('pIn').onchange = () => { if ($('pOutD').value <= $('pIn').value) $('pOutD').value = add($('pIn').value, 1); };
+  $('pG').querySelectorAll('button').forEach(b => b.onclick = () => { if (pGuests !== +b.dataset.g) priceStale(); pGuests = +b.dataset.g; $('pG').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('pIn').onchange = () => { if ($('pOutD').value <= $('pIn').value) $('pOutD').value = add($('pIn').value, 1); priceStale(); showFree(); };
+  $('pOutD').onchange = () => { priceStale(); showFree(); };
   $('pGo').onclick = () => {
     const room = $('pRoom').value, ci = $('pIn').value, co = $('pOutD').value;
     if (!room || !ci || !co || co <= ci) { $('pOut').innerHTML = '<div class="err" style="padding:0">Revisa las fechas.</div>'; return; }
     try { localStorage.setItem('albusPriceRoom', room); } catch (e) {}
     $('pGo').disabled = true; $('pOut').innerHTML = '<div class="note" style="padding:0">Consultando Airbnb…</div>';
+    const seq = ++priceSeq;
     const ok = r => {
+      if (seq !== priceSeq) return;   // se han cambiado los datos mientras se consultaba
       $('pGo').disabled = false;
       const head = `<b>${esc(r.room)}</b> · ${pretty(r.checkIn)} → ${pretty(r.checkOut)} · ${r.guests} ${r.guests === 1 ? 'huésped' : 'huéspedes'}`;
       if (r.unavailable) { $('pOut').innerHTML = `<div class="pbox">${head}<div style="margin-top:8px;color:#b3261e">Airbnb: ${esc(r.unavailable)}</div></div>`; return; }
@@ -1115,9 +1216,9 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         `<div class="row2"><span>× 0,85 (sin comisión)</span><span>${eur(r.airbnbTotal * 0.85)}</span></div>` +
         `<div class="row2"><span>Redondeado a 5 €</span><b>${eur(r.direct)}</b></div></div>` +
         `<a href="${esc(r.link)}" target="_blank" rel="noopener">Ver en Airbnb ↗</a></div>`;
-      $('bPrice').value = String(r.direct);
+      $('bPrice').value = autoPrice = String(r.direct);
     };
-    const fail = e => { $('pGo').disabled = false; if (!pinError(e)) $('pOut').innerHTML = `<div class="err" style="padding:0">${esc(e && e.message || e)}</div>`; };
+    const fail = e => { if (seq !== priceSeq) return; $('pGo').disabled = false; if (!pinError(e)) $('pOut').innerHTML = `<div class="err" style="padding:0">${esc(e && e.message || e)}</div>`; };
     if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getAirbnbPrice(PIN, room, ci, co, pGuests);
     else if (window.PREVIEW_PRICE) ok(window.PREVIEW_PRICE(room, ci, co, pGuests));
   };
@@ -1165,7 +1266,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
             out.querySelector('button').onclick = () => { out.textContent = '…'; go(true); };
             return;
           }
-          out.innerHTML = '<b style="color:#0b8043">✓ Reserva creada</b>'; markDone(el, out.innerHTML); data = null; dayCache = {};
+          out.innerHTML = '<b style="color:#0b8043">✓ Reserva creada</b>'; markDone(el, out.innerHTML); dayCache = {}; load();
         }).catch(err);
         go(false);
       } else if (a.tipo === 'tarea') {
@@ -1177,7 +1278,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
             `Precio directo: <b style="color:var(--today);font-size:16px">${eur(r.direct)}</b> (${r.nights} noches · Airbnb ${eur(r.airbnbTotal)})`;
         }).catch(err);
       } else if (a.tipo === 'renombrar') {
-        run('renameMatch', a.habitacion, a.llegada, a.salida, a.nombre).then(() => { out.innerHTML = '<b style="color:#0b8043">✓ Nombre cambiado</b>'; markDone(el, out.innerHTML); data = null; dayCache = {}; }).catch(err);
+        run('renameMatch', a.habitacion, a.llegada, a.salida, a.nombre).then(() => { out.innerHTML = '<b style="color:#0b8043">✓ Nombre cambiado</b>'; markDone(el, out.innerHTML); dayCache = {}; load(); }).catch(err);
       } else if (a.tipo === 'norma') {
         const st = t => { out.textContent = t; };
         (a.modo === 'deshacer' ? aiRun('requestRuleUndo', [], st) : aiRun('requestRuleEdit', [{ seccion: a.seccion, modo: a.modo, buscar: a.buscar, texto: a.texto }], st))
@@ -1267,7 +1368,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   }
   function showTab(t) {
     tab = t;
-    document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === (t === 'pri' ? 'cal' : t)));
+    document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.t === (t === 'pri' ? 'cal' : t); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     ['cal', 'day', 'msg', 'door', 'pri', 'ai'].forEach(x => $('pg' + x.charAt(0).toUpperCase() + x.slice(1)).classList.toggle('on', x === t));
     if ($('sheet').classList.contains('open')) { $('sheet').classList.remove('open'); if (sheetPushed && !restoring) { sheetPushed = false; } }
     if (t === 'day') { loadDay(); loadTasks(); }
@@ -1280,7 +1381,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   }
   document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
     if (b.dataset.t === 'msg' && tab === 'msg' && openKey) { $('mBack').onclick(); return; }  // tocar Mensajes dentro de una conversación = volver a la lista
-    if (b.dataset.t === 'cal' && tab === 'cal') { openPri(); return; }   // tocar Calendario estando en él = abrir Reservar   // tocar Calendario estando en él = abrir Reservar
+    if (b.dataset.t === 'cal' && tab === 'cal') { openPri(); return; }   // tocar Calendario estando en él = abrir Reservar
     if (b.dataset.t === tab) return;
     navPush(); if (b.dataset.t === 'msg') openKey = ''; showTab(b.dataset.t);
   });
@@ -1447,9 +1548,9 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   // ---- recargar todo (tirar hacia abajo, o automático cuando llega algo nuevo) ----
   function refreshAll() {
     if (!PIN) return;
-    dayCache = {}; data = null; tasks = null; pRooms = null;
+    dayCache = {}; pRooms = null;
     load();
-    if (tab === 'day') { loadDay(); loadTasks(); }
+    if (tab === 'day') { loadDay(); loadTasks(true); } else tasks = null;
     if (tab === 'door') loadDoors();
     if (tab === 'pri') loadPriceRooms();
     if (msgs || tab === 'msg') loadMsgs(true);
@@ -1467,7 +1568,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     }).withFailureHandler(() => {}).getStamp(PIN);
   }
   setInterval(checkStamp, 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkStamp(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; checkStamp(); if (PIN && Date.now() - loadedAt > 5 * 60 * 1000) load(); });
   setTimeout(checkStamp, 4000);
   window.flushRefresh = () => { if (pendingRefresh && !window.PULLING && !document.body.classList.contains('typing')) { pendingRefresh = false; refreshAll(); } };
   document.addEventListener('focusout', () => setTimeout(flushRefresh, 400));
@@ -1550,8 +1651,10 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       const el = $('mList').querySelector('.th.sel'); if (el) el.scrollIntoView({ block: 'nearest' });
     }
   });
-  window.addEventListener('resize', () => data && render());
-  setInterval(load, 5 * 60 * 1000);
+  // solo si cambia el ancho: abrir el teclado del móvil (cambia el alto) no redibuja todo el calendario
+  let lastW = innerWidth, rsT = 0;
+  window.addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rsT); rsT = setTimeout(() => { if (tab === 'cal') render(); }, 120); });
+  setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
   // ---- PIN ----
   const PARENTS = ['https://albushouselp.github.io', 'https://koalaclipsfr.github.io', 'http://127.0.0.1:8799'];
   const tell = msg => PARENTS.forEach(o => { try { window.top.postMessage(msg, o); } catch (e) {} });
@@ -1613,7 +1716,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const m = String(e && e.message || e);
     if (m.indexOf('PIN_BLOQUEADO') >= 0) { showLock('Demasiados intentos. Espera 15 minutos.'); return true; }
     if (m.indexOf('PIN_INCORRECTO') >= 0) {
-      PIN = ''; try { localStorage.removeItem('albusPin'); } catch (x) {}
+      PIN = ''; try { localStorage.removeItem('albusPin'); } catch (x) {} dropCal();
       tell({ type: 'albus-pin', pin: '' });
       showLock(''); return true;
     }
@@ -1638,7 +1741,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   $('pinGo').onclick = tryPin;
   $('pinIn').onkeydown = k => { if (k.key === 'Enter') tryPin(); };
 
-  if (PIN) { load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} if (t0 !== 'cal') showTab(t0); } else showLock('');
+  if (PIN) { restoreCal(); load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} if (t0 !== 'cal') showTab(t0); } else showLock('');
 })();
 </script>
 </body>
