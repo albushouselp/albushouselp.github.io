@@ -276,6 +276,11 @@
   .act .h { font-weight: 700; font-size: 13px; } .act .d { font-size: 13px; color: #444; white-space: pre-wrap; }
   .act button { margin-top: 6px; padding: 5px 12px; font-size: 13px; }
   .act .r { font-size: 13px; margin-top: 4px; }
+  .closebox { margin-top: 10px; font-weight: 400; } .closebox small { display: block; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .cl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; } .cl > b { flex: 1 0 100%; font-size: 13px; }
+  .cl .cgo, .act .cl .cchk, .cl .cchk { margin: 0; padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; }
+  .cl .cgo { background: var(--accent); color: #fff; } .act .cl .cchk, .cl .cchk { background: transparent !important; color: var(--accent); border: 1px solid var(--accent); }
+  .cl .cst { flex: 1 0 100%; margin: 0; } .cl .cst:empty { display: none; }
   #aBar { flex: none; max-width: 720px; width: 100%; margin: 0 auto; padding: 8px 14px 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: flex-end; }
   #aBar #aIn { flex: 1; }
   .mic { width: 44px; height: 44px; padding: 0; flex: none; display: grid; place-items: center; position: relative; border-radius: 50%; }
@@ -1293,6 +1298,36 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     $('pGo').disabled = !can; $('pGo').textContent = can ? 'Calcular precio' : 'Sin anuncio de Airbnb: pon el precio a mano';
   }
   $('pRoom').onchange = () => { priceStale(); showFree(); };
+  // ---- tras crear una reserva directa: cerrar las fechas ya en Airbnb (Airbnb no deja actualizar su calendario desde fuera) ----
+  // Los clics van por delegación: la tarjeta también se vuelve a pintar desde el chat guardado del Asistente.
+  function closeHtml(list, ci, co) {
+    if (!list || !list.length) return '';
+    return '<div class="closebox">' + list.filter(c => c.airbnb).map(c =>
+      `<div class="cl" data-room="${esc(c.room)}" data-ci="${esc(ci)}" data-co="${esc(co)}"${c.listing ? ' data-id="1"' : ''}><b>${esc(c.room)}</b>` +
+      `<a class="cgo" href="https://www.airbnb.es/multicalendar${c.listing ? '/' + esc(c.listing) + '/availability-settings' : ''}" target="_blank" rel="noopener">Cerrar en Airbnb ahora ↗</a>` +
+      (c.listing ? '<button type="button" class="cchk">Comprobar</button>' : '') + '<small class="cst"></small></div>').join('') +
+      (list.some(c => c.airbnb) ? '<small>En Airbnb: Disponibilidad → Conectar calendarios → el calendario importado → Actualizar.</small>' : '') +
+      (list.some(c => c.booking) ? '<small>En Booking: ciérralo a mano en el calendario de la extranet si corre prisa.</small>' : '') + '</div>';
+  }
+  function checkClosed(cl) {
+    if (cl._busy) return; cl._busy = true;
+    const st = cl.querySelector('.cst'), say = (t, c) => { st.textContent = t; st.style.color = c; };
+    say('Mirando en Airbnb…', '');
+    run('getAirbnbPrice', cl.dataset.room, cl.dataset.ci, cl.dataset.co, 1)
+      .then(r => r.unavailable ? say('✓ Airbnb ya no vende esas fechas', '#0b8043') : say('Sigue abierta en Airbnb', '#b3261e'))
+      .catch(e => { if (!pinError(e)) say('No se ha podido comprobar', '#b3261e'); })
+      .then(() => { cl._busy = false; });
+  }
+  let closeOpened = null;
+  document.addEventListener('click', e => {
+    const cl = e.target.closest && e.target.closest('.cl'); if (!cl) return;
+    if (e.target.closest('.cchk')) checkClosed(cl);
+    else if (e.target.closest('.cgo') && cl.dataset.id) closeOpened = cl;
+  });
+  document.addEventListener('visibilitychange', () => {   // al volver de Airbnb se comprueba solo
+    if (document.hidden || !closeOpened) return;
+    const cl = closeOpened; closeOpened = null; if (cl.isConnected) checkClosed(cl);
+  });
   function createBk(force) {
     const b = { room: $('pRoom').value, checkIn: $('pIn').value, checkOut: $('pOutD').value, guests: pGuests,
       name: $('bName').value.trim(), price: $('bPrice').value.trim(), note: $('bNote').value.trim() };
@@ -1308,7 +1343,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         $('bForce').onclick = () => createBk(true);
         return;
       }
-      $('bMsg').innerHTML = `<span style="color:#0b8043;font-weight:700">✓ Reserva creada:</span> ${esc(b.room)} · ${esc(b.name)} · ${pretty(b.checkIn)} → ${pretty(b.checkOut)}`;
+      $('bMsg').innerHTML = `<span style="color:#0b8043;font-weight:700">✓ Reserva creada:</span> ${esc(b.room)} · ${esc(b.name)} · ${pretty(b.checkIn)} → ${pretty(b.checkOut)}` + closeHtml(r.close, b.checkIn, b.checkOut);
       $('bName').value = ''; $('bNote').value = ''; $('bPrice').value = ''; autoPrice = '';
       dayCache = {}; load();
     };
@@ -1389,7 +1424,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
             out.querySelector('button').onclick = () => { out.textContent = '…'; go(true); };
             return;
           }
-          out.innerHTML = '<b style="color:#0b8043">✓ Reserva creada</b>'; markDone(el, out.innerHTML); dayCache = {}; load();
+          out.innerHTML = '<b style="color:#0b8043">✓ Reserva creada</b>' + closeHtml(r.close, a.llegada, a.salida); markDone(el, out.innerHTML); dayCache = {}; load();
         }).catch(err);
         go(false);
       } else if (a.tipo === 'tarea') {
