@@ -20,18 +20,21 @@
   h1 { font-size: 24px; } header p { margin: 2px 0 0; font-size: 14px; color: rgba(248,244,232,.8); }
   main { padding: 18px 16px 40px; }
   .cal, .day { background: #fff; border-radius: 18px; box-shadow: 0 1px 2px rgba(35,50,38,.05), 0 6px 18px rgba(35,50,38,.06); }
-  .cal { padding: 14px 10px 12px; }
-  .mh { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; } .mh h2 { font-size: 18px; }
-  .mh button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #f2eee2; color: var(--ink); font-size: 20px; }
-  .g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .wd { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 4px; }
-  .c { border: 0; background: none; padding: 5px 0 7px; font: inherit; color: inherit; border-radius: 10px; display: block; width: 100%; }
-  .c .n { display: block; width: 28px; line-height: 28px; margin: 0 auto 4px; border-radius: 50%; font-size: 15px; }
-  .c.t .n { background: var(--green); color: #fff; font-weight: 700; } .c.s { background: #e8efe7; } .c.p .n { color: #a5a497; }
-  .l { display: block; position: relative; height: 9px; margin-top: 3px; }
-  .l i { position: absolute; top: 0; bottom: 0; } .l i.a { left: 56%; right: 0; border-radius: 9px 0 0 9px; } .l i.d { left: 0; right: 56%; border-radius: 0 9px 9px 0; } .l i.m { left: 0; right: 0; }
-  .l i.b { background: repeating-linear-gradient(135deg, #cfcabc 0 3px, #ece8dc 3px 6px) !important; }
-  .leg { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 12px 6px 0; font-size: 14px; } .leg span { display: flex; align-items: center; gap: 7px; } .leg i { width: 20px; height: 9px; border-radius: 9px; }
+  /* calendario: mismo estilo que la app (dos filas, se desliza a la derecha) */
+  :root { --day: 42px; --row: 54px; --side: 106px; }
+  .cal { overflow: hidden; padding-bottom: 6px; } .cal h2 { font-size: 18px; padding: 14px 16px 6px; }
+  #wrap { overflow-x: auto; overscroll-behavior-x: contain; } #grid { width: max-content; }
+  .hrow, .row { display: flex; } .hrow { border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  .side { position: sticky; left: 0; z-index: 3; width: var(--side); flex: none; background: #fff; border-right: 1px solid var(--line); display: flex; align-items: center; gap: 7px; padding-left: 12px; font-size: 14px; font-weight: 600; } .side i { width: 11px; height: 11px; border-radius: 4px; flex: none; }
+  .c { width: var(--day); flex: none; text-align: center; padding: 4px 0 7px; border: 0; background: none; font: inherit; color: inherit; } .c span { display: block; }
+  .c .mo { height: 14px; font-size: 11px; line-height: 14px; font-weight: 700; color: var(--green); text-transform: uppercase; } .c .wd { font-size: 12px; color: var(--muted); }
+  .c .n { width: 30px; line-height: 30px; margin: 2px auto 0; border-radius: 50%; font-size: 15px; font-weight: 600; } .c.s .n { background: #dbe7da; } .c.t .n { background: var(--green); color: #fff; } .c.t.s .n { box-shadow: 0 0 0 3px #dbe7da; }
+  .lane { position: relative; flex: none; height: var(--row); cursor: pointer; }
+  .cell { position: absolute; top: 4px; bottom: 4px; width: calc(var(--day) - 4px); border-radius: 10px; background: #f4f0e4; } .cell.we { background: #efeadc; } .cell.s { background: #dbe7da; }
+  .now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--green); opacity: .5; }
+  .bar { position: absolute; top: 8px; bottom: 8px; border-radius: 99px; display: flex; align-items: center; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; overflow: clip; box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  .bar span { position: sticky; left: calc(var(--side) + 12px); overflow: hidden; text-overflow: ellipsis; } .bar.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; } .bar.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .bar.b { background: repeating-linear-gradient(135deg, #dcdcdc 0 6px, #efefef 6px 12px); color: #555; box-shadow: none; }
   .hint { color: var(--muted); font-size: 14px; margin: 10px 6px 0; }
   .lh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 26px 4px 10px; } .lh h2 { font-size: 20px; } .lh button { border: 0; background: none; color: var(--green); font: 600 15px system-ui, sans-serif; padding: 10px 0; }
   .day { padding: 16px; margin-bottom: 12px; } .day h3 { font-size: 17px; } .day h3 span { color: var(--green); }
@@ -51,6 +54,7 @@
 {
 const EXEC = 'https://script.google.com/macros/s/AKfycbyuiqs2txlGSNSJP3uerXycoMF5bu30pi51RF6RhzpiYAGJXRFXHgSJHC3DwUwL8UHZpg/exec';
 const IN = '15:00', OUT = '11:00';   // horario normal de los estudios
+const COLOR = { Morote: '#F5912F', Albareda: '#86CBF2' };   // solo en esta página; la app tiene los suyos
 const WD = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const $ = id => document.getElementById(id);
@@ -59,7 +63,7 @@ const D = s => new Date(s + 'T00:00:00Z'), iso = d => d.toISOString().slice(0, 1
 const add = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format(new Date());
 const k = new URLSearchParams(location.search).get('k') || '', KEY = 'limpieza1';
-let data = null, stale = false, day0 = today(), sel = day0, month = sel.slice(0, 7);
+let data = null, stale = false, day0 = today(), sel = day0, html = '';
 
 const people = s => s.n ? s.n + (s.n === 1 ? ' huésped' : ' huéspedes') + (s.kids ? ' ' + s.kids : '') : '';
 function who(s) {
@@ -77,7 +81,7 @@ function dayCard(d) {
   const body = data.studios.map(st => {
     const { out, inn } = moves(d, st.name); if (!out && !inn) return '';
     const o = out && (out.out || OUT), i = inn && (inn.in || IN);
-    return `<div class="st"><b class="r"><i style="background:${esc(st.color)}"></i>${esc(st.name)}</b><div class="mv">` +
+    return `<div class="st"><b class="r"><i style="background:${COLOR[st.name]}"></i>${esc(st.name)}</b><div class="mv">` +
       (out ? `<span class="k">Salen</span><div><span class="big">${out.out ? 'a las ' : 'hasta las '}${esc(o)}</span>${who(out)}</div>` : '') +
       (inn ? `<span class="k">Entran</span><div><span class="big">${inn.in ? 'a las ' : 'desde las '}${esc(i)}</span>${who(inn)}</div>` : '') + '</div>' +
       (out && inn ? `<div class="same">Salen y entran el mismo día: limpiar entre las ${esc(o)} y las ${esc(i)}.</div>` : '') +
@@ -86,37 +90,47 @@ function dayCard(d) {
   const first = rel ? `<span>${rel}</span>${name}` : name.charAt(0).toUpperCase() + name.slice(1);
   return { any: !!body, html: `<section class="day"><h3>${first}</h3>${body || '<div class="st" style="color:var(--muted)">No sale ni entra nadie.</div>'}</section>` };
 }
-function cell(d) {
-  const n = +d.slice(8), lanes = data.studios.map(st => {
-    const bars = data.stays.filter(s => s.room === st.name && s.start <= d && s.end >= d)
-      .map(s => `<i class="${s.start === d ? 'a' : s.end === d ? 'd' : 'm'}${s.block ? ' b' : ''}" style="background:${esc(st.color)}"></i>`).join('');
-    return `<span class="l">${bars}</span>`;
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1), diff = (a, b) => Math.round((D(b) - D(a)) / 864e5);
+const dayW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--day'));
+const first = () => add(today(), -2);   // como en la app: empieza dos días antes de hoy
+function grid() {
+  const W = dayW(), from = first(), len = diff(from, data.to), t = today(), days = Array.from({ length: len }, (_, i) => add(from, i));
+  const we = d => D(d).getUTCDay() % 6 === 0;
+  const head = days.map((d, i) => {
+    const x = D(d), n = x.getUTCDate(), lab = data.studios.map(st => { const v = moves(d, st.name); return [v.out && st.name + ' salen', v.inn && st.name + ' entran'].filter(Boolean).join(', '); }).filter(Boolean).join('; ');
+    return `<button class="c${d === t ? ' t' : ''}${d === sel ? ' s' : ''}" data-d="${d}" aria-label="${WD[x.getUTCDay()]} ${n} de ${MO[x.getUTCMonth()]}${lab ? ': ' + esc(lab) : ''}"><span class="mo">${i === 0 || n === 1 ? MO[x.getUTCMonth()].slice(0, 3) : ''}</span><span class="wd">${'DLMXJVS'[x.getUTCDay()]}</span><span class="n">${n}</span></button>`;
   }).join('');
-  const lab = data.studios.map(st => { const v = moves(d, st.name); return [v.out && st.name + ' salen', v.inn && st.name + ' entran'].filter(Boolean).join(', '); }).filter(Boolean).join('; ');
-  return `<button class="c${d === today() ? ' t' : ''}${d === sel ? ' s' : ''}${d < today() ? ' p' : ''}" data-d="${d}" aria-label="${n}${lab ? ': ' + esc(lab) : ''}"><span class="n">${n}</span>${lanes}</button>`;
+  return `<div id="grid"><div class="hrow"><div class="side"></div>${head}</div>` + data.studios.map(st => {
+    // la barra va de la mitad del día de llegada a la mitad del día de salida
+    const bars = data.stays.filter(s => s.room === st.name && s.end >= from && diff(from, s.start) < len).map(s => {
+      const cl = s.start < from, cr = diff(from, s.end) >= len, x0 = cl ? 0 : diff(from, s.start) * W + W / 2 + 2, x1 = cr ? len * W : diff(from, s.end) * W + W / 2 - 2;
+      return `<div class="bar${s.block ? ' b' : ''}${cl ? ' cl' : ''}${cr ? ' cr' : ''}" style="left:${x0}px;width:${x1 - x0}px${s.block ? '' : ';background:' + COLOR[st.name]}"><span>${s.block ? 'Cerrado' : esc(people(s)) || 'Reservado'}</span></div>`;
+    }).join('');
+    return `<div class="row"><div class="side"><i style="background:${COLOR[st.name]}"></i>${esc(st.name)}</div><div class="lane" style="width:${len * W}px">` +
+      days.map((d, i) => `<div class="cell${we(d) ? ' we' : ''}${d === sel ? ' s' : ''}" style="left:${i * W + 2}px"></div>`).join('') + `<div class="now" style="left:${2.5 * W - 1}px"></div>${bars}</div></div>`;
+  }).join('') + '</div>';
 }
 function draw() {
-  const m1 = month + '-01', lead = (D(m1).getUTCDay() + 6) % 7, [y, mo] = month.split('-').map(Number), len = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  const days = Array.from({ length: len }, (_, i) => add(m1, i));
   const list = [dayCard(sel).html]; let d = sel;
   for (let i = 0; i < 90 && list.length < 9; i++) { d = add(d, 1); if (d > data.to) break; const c = dayCard(d); if (c.any) list.push(c.html); }
   const u = data.updated, ut = (u.slice(0, 10) === today() ? 'hoy' : 'el ' + u.slice(8, 10) + '/' + u.slice(5, 7)) + ' a las ' + u.slice(11);
   $('sub').textContent = 'Morote y Albareda · Actualizado ' + ut;
-  $('m').innerHTML = (stale ? `<div class="off">Sin conexión. Estos datos son de ${esc(ut)}.</div>` : '') +
-    `<div class="cal"><div class="mh"><button id="pv" aria-label="Mes anterior">‹</button><h2>${MO[mo - 1].charAt(0).toUpperCase() + MO[mo - 1].slice(1)} ${y}</h2><button id="nx" aria-label="Mes siguiente">›</button></div>` +
-    '<div class="g">' + ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(w => `<div class="wd">${w}</div>`).join('') + '<span></span>'.repeat(lead) + days.map(cell).join('') + '</div>' +
-    '<div class="leg">' + data.studios.map(s => `<span><i style="background:${esc(s.color)}"></i>${esc(s.name)}</span>`).join('') + (data.stays.some(s => s.block) ? '<span><i style="background:repeating-linear-gradient(135deg,#cfcabc 0 3px,#ece8dc 3px 6px)"></i>Cerrado</span>' : '') + '</div>' +
-    '</div><p class="hint">Toca un día para ver quién sale y quién entra.</p>' +
+  const h = (stale ? `<div class="off">Sin conexión. Estos datos son de ${esc(ut)}.</div>` : '') +
+    `<div class="cal"><h2 id="mt"></h2><div id="wrap">${grid()}</div></div><p class="hint">Desliza a la derecha para ver más días. Toca un día para ver quién sale y quién entra.</p>` +
     `<div class="lh"><h2>Salidas y entradas</h2>${sel === today() ? '' : '<button id="td">Volver a hoy</button>'}</div>` + list.join('');
-  const go = n => { const x = new Date(Date.UTC(y, mo - 1 + n, 1)), t = iso(x).slice(0, 7); if (t < data.from.slice(0, 7) || t > data.to.slice(0, 7)) return; month = t; draw(); };
-  $('pv').onclick = () => go(-1); $('nx').onclick = () => go(1);
-  $('pv').style.visibility = month <= data.from.slice(0, 7) ? 'hidden' : ''; $('nx').style.visibility = month >= data.to.slice(0, 7) ? 'hidden' : '';
-  if ($('td')) $('td').onclick = () => { sel = today(); month = sel.slice(0, 7); draw(); };
-  document.querySelectorAll('.c').forEach(b => b.onclick = () => { sel = b.dataset.d; draw(); });
+  if ($('wrap') && h === html) return;   // nada nuevo: no cortar el dedo si está deslizando
+  const x = $('wrap') ? $('wrap').scrollLeft : 0;
+  $('m').innerHTML = html = h;
+  const w = $('wrap'), title = () => { const d = D(add(first(), Math.floor(w.scrollLeft / dayW() + .5))); $('mt').textContent = cap(MO[d.getUTCMonth()]) + ' ' + d.getUTCFullYear(); };
+  w.scrollLeft = x; w.onscroll = title; title();
+  const pick = d => { sel = d; draw(); };
+  if ($('td')) $('td').onclick = () => { w.scrollLeft = 0; pick(today()); };
+  document.querySelectorAll('.c').forEach(b => b.onclick = () => pick(b.dataset.d));
+  document.querySelectorAll('.lane').forEach(l => l.onclick = e => pick(add(first(), Math.floor((e.clientX - l.getBoundingClientRect().left) / dayW()))));
 }
 let last = 0;
 function load() {
-  if (today() !== day0) { if (sel === day0) { sel = today(); month = sel.slice(0, 7); } day0 = today(); }   // página abierta de un día para otro
+  if (today() !== day0) { if (sel === day0) sel = today(); day0 = today(); }   // página abierta de un día para otro
   fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ fn: 'cleanerData', args: [k] }) })
     .then(r => r.json()).then(j => {
       if (j.error) { const e = new Error(j.error); e.bad = /no válido/.test(j.error); throw e; }
