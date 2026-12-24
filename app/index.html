@@ -1254,7 +1254,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   $('mBack').onclick = () => closeThread();
   $('mReload').onclick = () => loadMsgs(true);
 
-  // ---- direct price (public Airbnb price × 0.85, rounded up to 5 €) ----
+  // ---- direct price (public Airbnb price × 0.865, rounded up to 5 €) ----
   let pGuests = 1, pRooms = null;
   const eur = n => (Math.round(n * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
   // el precio calculado solo vale para esa habitación, fechas y huéspedes: si algo cambia, se borra (lo escrito a mano se queda)
@@ -1371,7 +1371,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         `<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:8px">` +
         `<div class="row2"><span>Total en Airbnb</span><span>${r.airbnbOriginal ? `<s>${eur(r.airbnbOriginal)}</s>` : ''}${eur(r.airbnbTotal)}</span></div>` +
         (r.details || []).map(d => `<div class="row2" style="font-size:13px"><span>${esc(d[0])}</span><span>${esc(d[1])}</span></div>`).join('') +
-        `<div class="row2"><span>× 0,85 (sin comisión)</span><span>${eur(r.airbnbTotal * 0.85)}</span></div>` +
+        `<div class="row2"><span>× 0,865 (13,5 % menos)</span><span>${eur(r.airbnbTotal * 0.865)}</span></div>` +
         `<div class="row2"><span>Redondeado a 5 €</span><b>${eur(r.direct)}</b></div></div>` +
         `<a href="${esc(r.link)}" target="_blank" rel="noopener">Ver en Airbnb ↗</a></div>`;
       $('bPrice').value = autoPrice = String(r.direct);
