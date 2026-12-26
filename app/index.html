@@ -629,6 +629,7 @@
   #sheet .stay input { width: 100%; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); padding: 9px 10px; margin-top: 4px; border: 1px solid #d3ccba; border-radius: 12px; background: #fff; }
   #sheet .stay .sg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; } #sheet .stay .sg label:last-child { grid-column: 1 / -1; } #sheet .stay .msg { margin-top: 8px; }
   #sSave { width: 100%; margin-top: 10px; background: var(--accent); color: #fff; border: 0; padding: 12px; } #sheet .stay .dlink { margin-top: 8px; }
+  #sheet .pays { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; } #sheet .pays button { min-height: 44px; padding: 8px 4px; font-size: 14px; }
 
   /* mientras carga: siluetas en vez de «Cargando…» */
   .sk { height: 74px; border-radius: 18px; margin: 0 0 10px; background: linear-gradient(100deg, #f1ecdf 40%, #faf7ee 50%, #f1ecdf 60%) 0 0 / 220% 100%; animation: sk 1.3s linear infinite; }
@@ -918,6 +919,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       (e.stay ? stayForm(e.stay) : '') +
       (e.desc ? `<pre>${link(e.desc)}</pre>` : '') +
       (/^(Bentagache|Raymond)\b/.test(e.room || '') && e.kind !== 'block' ? '<button class="dlink" id="doorLnk">Copiar enlace de puertas para el huésped</button><div class="msg" id="doorMsg"></div>' : '') +
+      (e.direct && e.end >= todayIso() ? '<button class="dlink" id="regLnk">Copiar enlace de registro</button><div id="regPay"></div><div class="msg" id="regMsg"></div>' : '') +
       (e.direct ? '<button class="del" id="delBk">Eliminar reserva</button><div id="delBox"></div>' : '');
     if (!$('sheet').classList.contains('open')) { navPush(); sheetPushed = true; }
     $('sheet').classList.add('open'); $('sheet').scrollTop = 0;
@@ -928,6 +930,19 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         const done = () => { $('doorMsg').textContent = '✓ Copiado. Abre: ' + r.doors.join(', ') + ', del ' + pretty(e.start) + ' (00:00) al ' + pretty(e.end) + ' (13:00).'; };
         (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(done).catch(() => { $('doorMsg').innerHTML = 'Cópialo: <input style="width:100%" readonly value="' + esc(r.url) + '" onclick="this.select()">'; });
       }).catch(err => { if (!pinError(err)) $('doorMsg').textContent = err.message || String(err); });
+    };
+    // registro de viajeros de una reserva por fuera: SES obliga a decir cómo paga el huésped (Registro.gs)
+    if ($('regLnk')) $('regLnk').onclick = () => {
+      $('regMsg').textContent = '';
+      $('regPay').innerHTML = '<div class="msg" style="margin-top:10px">¿Cómo paga el huésped?</div><div class="pays">' + [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['bizum', 'Bizum'], ['tarjeta', 'Tarjeta'], ['llegada', 'Al llegar'], ['otro', 'Otro']].map(([k, n]) => `<button data-pay="${k}">${n}</button>`).join('') + '</div>';
+      $('regPay').querySelectorAll('[data-pay]').forEach(b => b.onclick = () => {
+        $('regPay').querySelectorAll('button').forEach(x => x.disabled = true); $('regMsg').textContent = 'Creando enlace…';
+        const warn = 'Aún no se envía a SES: mándale también el de CheckinScan.';
+        run('regLink', e.id, b.dataset.pay).then(r => {
+          const done = () => { $('regPay').innerHTML = ''; $('regMsg').textContent = '✓ Copiado (pago: ' + b.textContent.toLowerCase() + '). ' + warn; };
+          (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(done).catch(() => { $('regPay').innerHTML = ''; $('regMsg').innerHTML = 'Cópialo: <input style="width:100%" readonly value="' + esc(r.url) + '" onclick="this.select()">' + warn; });
+        }).catch(err => { if (pinError(err)) return; $('regPay').innerHTML = ''; $('regMsg').textContent = err.message || String(err); });
+      });
     };
     if (e.direct) $('delBk').onclick = () => {
       $('delBk').style.display = 'none';
