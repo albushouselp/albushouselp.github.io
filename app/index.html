@@ -920,6 +920,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       (e.desc ? `<pre>${link(e.desc)}</pre>` : '') +
       (/^(Bentagache|Raymond)\b/.test(e.room || '') && e.kind !== 'block' ? '<button class="dlink" id="doorLnk">Copiar enlace de puertas para el huésped</button><div class="msg" id="doorMsg"></div>' : '') +
       ((e.direct || e.kind === 'airbnb' || e.kind === 'booking') && !/❌|cancelad/i.test(e.label) && e.end >= todayIso() ? '<button class="dlink" id="regLnk">Copiar enlace de registro</button><div id="regPay"></div><div class="msg" id="regMsg"></div>' : '') +
+      ((e.direct || e.kind === 'airbnb' || e.kind === 'booking') ? '<button class="dlink" id="regSee">Ver registro</button><div class="msg" id="seeMsg"></div>' : '') +
       (e.direct ? '<button class="del" id="delBk">Eliminar reserva</button><div id="delBox"></div>' : '');
     if (!$('sheet').classList.contains('open')) { navPush(); sheetPushed = true; }
     $('sheet').classList.add('open'); $('sheet').scrollTop = 0;
@@ -939,6 +940,12 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         const done = () => { $('regPay').innerHTML = ''; $('regMsg').textContent = '✓ Copiado' + (name ? ' (pago: ' + name + ')' : '') + '. ' + warn; };
         (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(done).catch(() => { $('regPay').innerHTML = ''; $('regMsg').innerHTML = 'Cópialo: <input style="width:100%" readonly value="' + esc(r.url) + '" onclick="this.select()">' + warn; });
       }).catch(err => { if (pinError(err)) return; $('regPay').innerHTML = ''; $('regMsg').textContent = err.message || String(err); });
+    };
+    // los datos se abren en otra página, con la contraseña de Erik (registro/ver). Un segundo toque, porque el móvil bloquea las ventanas que se abren solas
+    if ($('regSee')) $('regSee').onclick = () => {
+      $('seeMsg').textContent = 'Preparando…';
+      run('regOpen', e.id).then(r => { $('seeMsg').innerHTML = '<a class="dlink" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener noreferrer" href="' + esc(r.url) + '">Abrir con mi contraseña ↗</a>Vale 10 minutos.'; })
+        .catch(err => { if (!pinError(err)) $('seeMsg').textContent = err.message || String(err); });
     };
     if ($('regLnk')) $('regLnk').onclick = () => {
       $('regMsg').textContent = ''; if (!e.direct) return regCopy('', '');
