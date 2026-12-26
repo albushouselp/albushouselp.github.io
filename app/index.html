@@ -741,7 +741,7 @@
   </div>
 </section>
 <section class="page" id="pgAi">
-  <div class="ptitle"><h1>Asistente</h1><span id="aStatus" style="font-size:12px;color:var(--muted)"></span><button id="aNew" style="font-size:12px;padding:5px 10px">Nueva</button></div>
+  <div class="ptitle"><h1>Albus</h1><span id="aStatus" style="font-size:12px;color:var(--muted)"></span><button id="aNew" style="font-size:12px;padding:5px 10px">Nueva</button></div>
   <div id="aLog"></div>
   <div id="aBar"><textarea id="aIn" rows="1" placeholder="Mensaje"></textarea><button id="aMic" class="mic" title="Dictar" style="display:none"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span class="tm"></span></button><button id="aMicX" class="micx" title="Cancelar" style="display:none">✕</button><button id="aGo" class="btn-main">Enviar</button></div>
 </section>
@@ -751,7 +751,7 @@
   <button data-t="day"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v6M5.6 10.6l1.4 1.4M3 18h2M19 18h2M18.4 10.6 17 12M21 21.5H3M9 6l3-3 3 3M16 18a4 4 0 0 0-8 0"/></svg><span>Recap</span></button>
   <button data-t="msg"><svg class="ic" viewBox="0 0 24 24"><path d="M20 15.5a2.5 2.5 0 0 1-2.5 2.5H8l-4.5 3.5V6A2.5 2.5 0 0 1 6 3.5h11.5A2.5 2.5 0 0 1 20 6z"/></svg><span>Mensajes</span></button>
   <button data-t="door"><svg class="ic" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M14 9l2.5 2.5"/></svg><span>Puertas</span></button>
-  <button data-t="ai"><svg class="ic" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5v5M16 17h5"/></svg><span>Asistente</span></button>
+  <button data-t="ai"><svg class="ic" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5v5M16 17h5"/></svg><span>Albus</span></button>
 </nav>
 <div id="scrim"></div>
 <div id="sheet"><button class="icon x" id="close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button><div id="sheetBody"></div></div>
@@ -1096,13 +1096,13 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   function aiRun(fn, args, status) {
     return run(fn, ...args).then(j => new Promise((res, rej) => {
       const t0 = Date.now();
-      if (!j.online) status('El PC de la IA no responde (¿apagado?). Esperando…');
+      if (!j.online) status('Albus no responde (¿está apagado el PC?). Esperando…');
       const tick = () => run('aiJob', j.id).then(r => {
         if (r.status === 'done') return res(r.text);
-        if (r.status === 'error') return rej(new Error(r.error || 'Error de la IA'));
-        if (Date.now() - t0 > 180000) return rej(new Error(r.online ? 'La IA tarda demasiado. Inténtalo otra vez.' : 'El PC de la IA está apagado o sin conexión.'));
-        if (!r.online && Date.now() - t0 > 30000) return rej(new Error('El PC de la IA está apagado o sin conexión.'));
-        status(r.status === 'running' ? 'La IA está escribiendo…' : r.online ? 'En cola…' : 'El PC de la IA no responde (¿apagado?). Esperando…');
+        if (r.status === 'error') return rej(new Error(r.error || 'Error de Albus'));
+        if (Date.now() - t0 > 180000) return rej(new Error(r.online ? 'Albus tarda demasiado. Inténtalo otra vez.' : 'Albus no está disponible: el PC está apagado o sin conexión.'));
+        if (!r.online && Date.now() - t0 > 30000) return rej(new Error('Albus no está disponible: el PC está apagado o sin conexión.'));
+        status(r.status === 'running' ? 'Albus está escribiendo…' : r.online ? 'En cola…' : 'Albus no responde (¿está apagado el PC?). Esperando…');
         setTimeout(tick, 1500);
       }).catch(rej);
       setTimeout(tick, 1200);
@@ -1168,7 +1168,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       (t.canReply ? `<div class="compose"><div class="cbody" id="cBody"><textarea id="cText" rows="1" placeholder="Mensaje">${esc(drafts[t.key] || '')}</textarea>` +
         `<div id="cTasks"></div>` +
         `<div class="cmsg" id="cMsg"></div></div>` +
-        `<div class="crow"><input id="cHint" placeholder="Instrucciones IA"><button id="cDraft" title="Borrador IA"><svg class="ic" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5v5M16 17h5"/></svg>Borrador</button><button id="cSend" class="btn-send">Enviar</button></div></div>`
+        `<div class="crow"><input id="cHint" placeholder="Dile a Albus…" title="Instrucciones para el borrador"><button id="cDraft" title="Borrador de Albus"><svg class="ic" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5v5M16 17h5"/></svg>Borrador</button><button id="cSend" class="btn-send">Enviar</button></div></div>`
        : '<div class="note">Esta conversación no tiene dirección de respuesta por correo: contesta en la plataforma.</div>');
     const sc = $('mScroll'); sc.scrollTop = keep >= 0 ? keep : sc.scrollHeight;   // al actualizarse no pierde por dónde ibas leyendo
     $('tBack').onclick = () => closeThread();
@@ -1182,7 +1182,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     $('cDraft').onclick = () => {
       const key = t.key;
       if (drafting[key] || sending[key]) return;
-      drafting[key] = true; say(key, 'La IA está escribiendo…'); syncCompose();
+      drafting[key] = true; say(key, 'Albus está escribiendo…'); syncCompose();
       aiRun('requestDraft', [key, $('cHint').value.trim()], s => say(key, s))
         .then(text => {
           const parts = text.split(/\n?-{3}TAREAS-{3}\n?/);
@@ -1470,7 +1470,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       const many = p.actions.filter(a => a.tipo === 'renombrar' || a.tipo === 'tarea').length > 1;
       return `<div class="bub">${fmtAi(p.text)}${p.actions.map((a, j) => actHtml(a, i, j)).join('')}` +
         (many && !(m.done && Object.keys(m.done).length >= p.actions.length) ? `<button class="doall" data-i="${i}">Hacer todas</button>` : '') + '</div>';
-    }).join('') : '<div class="hello"><i></i><b>¿En qué te ayudo?</b><p>Nada se hace sin que pulses el botón.</p>' +
+    }).join('') : '<div class="hello"><i></i><b>Soy Albus. ¿En qué te ayudo?</b><p>Nada se hace sin que pulses el botón.</p>' +
       ['¿Qué habitaciones están libres este fin de semana?', '¿Quién está sin contestar?', 'Crea una reserva en Raymond 1 para ', 'Apúntame una tarea: '].map(q => `<button data-q="${esc(q)}">${esc(q.trim().replace(/:$/, ''))}${/ $/.test(q) ? '…' : ''}</button>`).join('') + '</div>';
     $('aLog').querySelectorAll('.hello button').forEach(b => b.onclick = () => { const i = $('aIn'); i.value = b.dataset.q; fitBox(i); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });   // solo lo escribe: Enviar lo pulsa Erik
     chat.forEach((m, i) => { if (m.role !== 'user') splitActions(m.text).actions.forEach((a, j) => { const el = $(`act-${i}-${j}`); if (!el) return; bindAct(a, el);
@@ -1865,7 +1865,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
           pend = document.createElement('div'); pend.className = 'bub u pend'; pend.textContent = 'Nota de voz · transcribiendo…';
           $('aLog').appendChild(pend); $('aLog').scrollTop = $('aLog').scrollHeight;
         }
-        aiRun('requestStt', [d.b64, d.mime], s => { $('aStatus').textContent = s.replace('La IA está escribiendo…', 'Transcribiendo…'); })
+        aiRun('requestStt', [d.b64, d.mime], s => { $('aStatus').textContent = s.replace('Albus está escribiendo…', 'Transcribiendo…'); })
           .then(text => {
             const box = $('aIn'), cur = box.value.trim(), all = ((cur ? cur + ' ' : '') + text.trim()).trim();
             if (pend) pend.remove();
