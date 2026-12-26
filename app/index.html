@@ -1306,7 +1306,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       `<div class="cl" data-room="${esc(c.room)}" data-ci="${esc(ci)}" data-co="${esc(co)}"${c.listing ? ' data-id="1"' : ''}><b>${esc(c.room)}</b>` +
       `<a class="cgo" href="https://www.airbnb.es/multicalendar${c.listing ? '/' + esc(c.listing) + '/availability-settings' : ''}" target="_blank" rel="noopener">Cerrar en Airbnb ahora ↗</a>` +
       (c.listing ? '<button type="button" class="cchk">Comprobar</button>' : '') + '<small class="cst"></small></div>').join('') +
-      (list.some(c => c.airbnb) ? '<small>En Airbnb: Disponibilidad → Conectar calendarios → el calendario importado → Actualizar.</small>' : '') +
+      (list.some(c => c.airbnb) ? '<small>En Airbnb: baja hasta el final del panel «Disponibilidad» → «AHLP» → «Actualizar».</small>' : '') +
       (list.some(c => c.booking) ? '<small>En Booking: ciérralo a mano en el calendario de la extranet si corre prisa.</small>' : '') + '</div>';
   }
   function checkClosed(cl) {
