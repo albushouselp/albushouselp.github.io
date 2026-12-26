@@ -919,7 +919,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       (e.stay ? stayForm(e.stay) : '') +
       (e.desc ? `<pre>${link(e.desc)}</pre>` : '') +
       (/^(Bentagache|Raymond)\b/.test(e.room || '') && e.kind !== 'block' ? '<button class="dlink" id="doorLnk">Copiar enlace de puertas para el huésped</button><div class="msg" id="doorMsg"></div>' : '') +
-      (e.direct && e.end >= todayIso() ? '<button class="dlink" id="regLnk">Copiar enlace de registro</button><div id="regPay"></div><div class="msg" id="regMsg"></div>' : '') +
+      ((e.direct || e.kind === 'airbnb' || e.kind === 'booking') && !/❌|cancelad/i.test(e.label) && e.end >= todayIso() ? '<button class="dlink" id="regLnk">Copiar enlace de registro</button><div id="regPay"></div><div class="msg" id="regMsg"></div>' : '') +
       (e.direct ? '<button class="del" id="delBk">Eliminar reserva</button><div id="delBox"></div>' : '');
     if (!$('sheet').classList.contains('open')) { navPush(); sheetPushed = true; }
     $('sheet').classList.add('open'); $('sheet').scrollTop = 0;
@@ -931,18 +931,19 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(done).catch(() => { $('doorMsg').innerHTML = 'Cópialo: <input style="width:100%" readonly value="' + esc(r.url) + '" onclick="this.select()">'; });
       }).catch(err => { if (!pinError(err)) $('doorMsg').textContent = err.message || String(err); });
     };
-    // registro de viajeros de una reserva por fuera: SES obliga a decir cómo paga el huésped (Registro.gs)
+    // registro de viajeros (Registro.gs). Por fuera hay que decir cómo paga el huésped, porque SES obliga; en Airbnb y Booking paga a la plataforma
+    const regCopy = (pago, name) => {
+      $('regPay').querySelectorAll('button').forEach(x => x.disabled = true); $('regMsg').textContent = 'Creando enlace…';
+      const warn = 'Aún no se envía a SES: mándale también el de CheckinScan.';
+      run('regLink', e.id, pago).then(r => {
+        const done = () => { $('regPay').innerHTML = ''; $('regMsg').textContent = '✓ Copiado' + (name ? ' (pago: ' + name + ')' : '') + '. ' + warn; };
+        (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(done).catch(() => { $('regPay').innerHTML = ''; $('regMsg').innerHTML = 'Cópialo: <input style="width:100%" readonly value="' + esc(r.url) + '" onclick="this.select()">' + warn; });
+      }).catch(err => { if (pinError(err)) return; $('regPay').innerHTML = ''; $('regMsg').textContent = err.message || String(err); });
+    };
     if ($('regLnk')) $('regLnk').onclick = () => {
-      $('regMsg').textContent = '';
+      $('regMsg').textContent = ''; if (!e.direct) return regCopy('', '');
       $('regPay').innerHTML = '<div class="msg" style="margin-top:10px">¿Cómo paga el huésped?</div><div class="pays">' + [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['bizum', 'Bizum'], ['tarjeta', 'Tarjeta'], ['llegada', 'Al llegar'], ['otro', 'Otro']].map(([k, n]) => `<button data-pay="${k}">${n}</button>`).join('') + '</div>';
-      $('regPay').querySelectorAll('[data-pay]').forEach(b => b.onclick = () => {
-        $('regPay').querySelectorAll('button').forEach(x => x.disabled = true); $('regMsg').textContent = 'Creando enlace…';
-        const warn = 'Aún no se envía a SES: mándale también el de CheckinScan.';
-        run('regLink', e.id, b.dataset.pay).then(r => {
-          const done = () => { $('regPay').innerHTML = ''; $('regMsg').textContent = '✓ Copiado (pago: ' + b.textContent.toLowerCase() + '). ' + warn; };
-          (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(done).catch(() => { $('regPay').innerHTML = ''; $('regMsg').innerHTML = 'Cópialo: <input style="width:100%" readonly value="' + esc(r.url) + '" onclick="this.select()">' + warn; });
-        }).catch(err => { if (pinError(err)) return; $('regPay').innerHTML = ''; $('regMsg').textContent = err.message || String(err); });
-      });
+      $('regPay').querySelectorAll('[data-pay]').forEach(b => b.onclick = () => regCopy(b.dataset.pay, b.textContent.toLowerCase()));
     };
     if (e.direct) $('delBk').onclick = () => {
       $('delBk').style.display = 'none';
