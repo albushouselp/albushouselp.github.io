@@ -1314,7 +1314,9 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const st = cl.querySelector('.cst'), say = (t, c) => { st.textContent = t; st.style.color = c; };
     say('Mirando en Airbnb…', '');
     run('getAirbnbPrice', cl.dataset.room, cl.dataset.ci, cl.dataset.co, 1)
-      .then(r => r.unavailable ? say('✓ Airbnb ya no vende esas fechas', '#0b8043') : say('Sigue abierta en Airbnb', '#b3261e'))
+      .then(r => /no disponible/i.test(r.unavailable || '') ? say('✓ Airbnb ya no vende esas fechas', '#0b8043')
+        : r.unavailable ? say('No se puede confirmar: Airbnb solo dice «' + r.unavailable + '». Míralo en su calendario.', '')   // p. ej. estancia mínima: no significa cerrada
+        : say('Sigue abierta en Airbnb', '#b3261e'))
       .catch(e => { if (!pinError(e)) say('No se ha podido comprobar', '#b3261e'); })
       .then(() => { cl._busy = false; });
   }
