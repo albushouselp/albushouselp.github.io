@@ -353,6 +353,7 @@
   .sec { padding: 14px var(--gut); border-bottom: 1px solid var(--line); } .sec h3 { margin-bottom: 8px; }
   .sec .pr + .msg, .sec .msg + .btn, .sec .btn + .btn { margin-top: 8px; }
   .do { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 8px var(--gut); border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font-weight: 500; color: var(--ink); text-decoration: none; } .do .ic { color: var(--brand); } .do:active { background: var(--press); } .do:focus-visible { outline-offset: -2px; } .do.del, .do.del .ic { color: var(--bad); }
+  #dYear { padding: 24px var(--gut) 12px; } .ymsg { padding-top: 10px; font-size: 14px; }
   .under { padding: 10px var(--gut) 12px 50px; border-bottom: 1px solid var(--line); background: var(--soft); font-size: 14px; } .under:empty { display: none; }
   .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 16px; margin: 0; font-size: 14.5px; } .facts dt { color: var(--mut); } .facts dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; } .facts .all { grid-column: 1 / -1; }
   .det { margin: 0; } .det dd small { display: block; font-size: 13.5px; font-weight: 400; color: var(--mut); } .det dd i { font-style: normal; font-weight: 400; color: var(--warn, #8A5200); }
@@ -481,7 +482,7 @@
     <button class="ib" id="dNext" aria-label="Día siguiente"><svg class="ic"><use href="#i-next"/></svg></button>
     <button class="ib re" id="dReload" aria-label="Actualizar" title="Actualizar"><svg class="ic"><use href="#i-re"/></svg></button>
   </header>
-  <div id="dBody"><div id="dList"></div><div id="tasks"></div><div id="dFree"></div></div>
+  <div id="dBody"><div id="dList"></div><div id="tasks"></div><div id="dFree"></div><div id="dYear"><button class="btn wide" id="yearGo">Huéspedes del año (Excel)</button><div class="ymsg" id="yearMsg"></div></div></div>
 </div></section>
 <section class="page" id="pgMsg">
   <header class="top"><h1 id="mTitle">Mensajes</h1><span class="spacer"></span><span id="mStatus" class="st"></span>
@@ -972,6 +973,12 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const l = ev.target.closest('.ln'), f = ev.target.closest('[data-free]'), res = dayData(dayIso);
     if (l && res) { const e = res.events.find(x => x.id === l.dataset.id); if (e) openSheet(e); } else if (f) bookFrom(f.dataset.free, dayIso);
   });
+  // archivo anual: los datos se abren y el Excel se crea en otra página (registro/ver). Segundo toque, porque el móvil bloquea las ventanas que se abren solas
+  $('yearGo').onclick = () => {
+    const out = $('yearMsg'); out.textContent = 'Preparando…';
+    run('regYear').then(r => { out.innerHTML = '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(r.url) + '">Abrir</a><div style="margin-top:6px">Vale 10 minutos.</div>'; })
+      .catch(err => { if (!pinError(err)) out.textContent = errTxt(err); });
+  };
   $('dReload').onclick = () => { dayCache = {}; load(); loadTasks(true); };
   $('dPrev').onclick = () => { dayIso = add(dayIso, -1); loadDay(); $('dBody').scrollTop = 0; };
   $('dNext').onclick = () => { dayIso = add(dayIso, 1); loadDay(); $('dBody').scrollTop = 0; };
@@ -1787,7 +1794,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   window.addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rsT); rsT = setTimeout(() => { if (tab === 'cal') render(); }, 120); });
   setInterval(() => { if (PIN && !document.hidden) load(); }, 5 * 60 * 1000);   // sin PIN no: volvería a abrir la pantalla del PIN y borraría lo escrito
   // ---- PIN ----
-  const PARENTS = ['https://albushouselp.github.io', 'https://koalaclipsfr.github.io', 'http://127.0.0.1:8799'];
+  const PARENTS = ['https://app.albushouselp.com', 'https://albushouselp.github.io', 'https://koalaclipsfr.github.io', 'http://127.0.0.1:8799'];
   const tell = msg => PARENTS.forEach(o => { try { window.top.postMessage(msg, o); } catch (e) {} });
 
   // ---- dictado (Asistente): graba el lanzador AHLP (aquí Google bloquea el micrófono), transcribe Whisper en el PC ----
