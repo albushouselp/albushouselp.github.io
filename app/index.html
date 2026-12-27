@@ -866,7 +866,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     // registro de viajeros (Registro.gs). Por fuera hay que decir cómo paga el huésped, porque SES obliga; en Airbnb y Booking paga a la plataforma
     const regCopy = (pago, name) => {
       $('regBox').hidden = false; $('regPay').querySelectorAll('button').forEach(x => x.disabled = true);
-      copyFrom(run('regLink', e.id, pago), $('regMsg'), () => (name ? 'Pago: ' + name + '. ' : '') + 'Aún no se envía a SES: mándale también el de CheckinScan.', () => { if ($('regPay')) $('regPay').innerHTML = ''; });
+      let auto = false;
+      copyFrom(run('regLink', e.id, pago).then(r => { auto = r.auto; return r; }), $('regMsg'), () => (name ? 'Pago: ' + name + '. ' : '') + (auto ? 'Se envía solo a SES el día de llegada.' : 'Aún no se envía a SES: mándale también el de CheckinScan.'), () => { if ($('regPay')) $('regPay').innerHTML = ''; });
     };
     if ($('regLnk')) $('regLnk').onclick = () => {
       $('regMsg').textContent = ''; if (!e.direct) return regCopy('', '');
