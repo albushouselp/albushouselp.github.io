@@ -8,20 +8,23 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Limpieza">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="equipo.css">
 </head>
-<body>
-<header><div class="hd"><h1 id="ttl">Limpieza</h1></div><div class="tabs" id="tabs"></div></header>
+<body class="her">
+<header><h1 id="ttl">Limpieza</h1><div class="two" id="tabs" hidden></div></header>
 <div class="off" id="off" role="status" hidden></div>
 <main id="m"><p class="wait">Cargando…</p></main>
-<nav id="nav" hidden><button data-v="arm"><svg class="ic" viewBox="0 0 24 24"><path d="M4 3.500h16v17H4zM4 12h16M10 8h4M10 16h4"/></svg>Armario</button><button data-v="hor"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0M12 7.500V12l3 2"/></svg>Mis horas</button></nav>
+<div id="pager" hidden></div>
+<nav id="nav" hidden><button data-v="alm"><svg class="ic" viewBox="0 0 24 24"><path d="M4 3.500h16v17H4zM4 12h16M10 8h4M10 16h4"/></svg>Almacén</button><button data-v="hor"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0M12 7.500V12l3 2"/></svg>Mis horas</button></nav>
 <div id="toast" role="status" hidden></div>
 <script src="productos.js"></script><script src="equipo.js"></script>
 <script>
 {
 const L = new URLSearchParams(location.search).get('k') || store.get('equipoK') || '', KEY = 'equipo_' + L.slice(0, 10), BOX = KEY + '_cola';
 // cada enlace guarda lo suyo aparte; si en este móvil se abre otro enlace, no se mezclan
-let S = null, view = store.get(KEY + '_v') === 'hor' ? 'hor' : 'arm', piso = '', F = { d: '', p: '', m: 0, other: false }, box = [], sending = false, retry, stamp = 0, k = store.get(KEY + '_s') || '';
+let S = null, pg = Number(store.get(KEY + '_pg')) || 0, F = {}, going = 0, box = [], sending = false, retry, stamp = 0, k = store.get(KEY + '_s') || '';
 try { S = JSON.parse(store.get(KEY) || 'null'); box = JSON.parse(store.get(BOX) || '[]'); } catch (e) { S = null; box = []; }
 const keep = () => { store.set(KEY, JSON.stringify(S)); store.set(BOX, box.length ? JSON.stringify(box) : null); };
+// cada piso tiene su color (equipo.css) y dos páginas: almacén y horas. Se pasan deslizando: piso 1 almacén, piso 1 horas, piso 2 almacén, piso 2 horas.
+const COLOR = { Sevilla: 't-sev', Raymond: 't-ray', Bentagache: 't-ben', Sol: 't-sol' }, pisoOf = i => S.pisos[i >> 1].name;
 const P = n => S.pisos.find(p => p.name === n), item = (p, id) => P(p).items.find(i => i.id === id);
 const saved = (d, p) => (S.hours[d.slice(0, 7)] || {})[d + '|' + p] || 0;
 
@@ -39,7 +42,7 @@ async function flush() {
 }
 /** Falta el PIN (o ha cambiado). Lo que estuviera en la cola se queda guardado y se envía después. */
 function askPin(msg) {
-  k = ''; store.set(KEY + '_s', null); S = null; store.set(KEY, null); $('nav').hidden = true; $('tabs').hidden = true; $('off').hidden = true; $('toast').hidden = true; $('ttl').textContent = 'Limpieza';
+  k = ''; store.set(KEY + '_s', null); S = null; store.set(KEY, null); $('nav').hidden = true; $('tabs').hidden = true; $('pager').hidden = true; $('m').hidden = false; $('ttl').hidden = false; document.body.className = 'her'; $('off').hidden = true; $('toast').hidden = true;
   $('m').innerHTML = `<form id="pf" class="pin"><label for="pin">Escribe tu PIN</label><input class="in" id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"><p id="pe" role="alert">${esc(msg || '')}</p><button class="btn pri wide">Entrar</button></form>`;
   const f = $('pf'), i = $('pin'); i.focus(); let busy = false;
   f.onsubmit = async e => { e.preventDefault(); if (busy) return; if (!/^\d{4}$/.test(i.value)) { $('pe').textContent = 'El PIN tiene 4 números.'; return; } busy = true; f.querySelector('button').disabled = true; $('pe').textContent = 'Un momento…';
@@ -53,7 +56,7 @@ async function load() {
   if (!L) { $('m').innerHTML = '<p class="wait">Falta el enlace completo. Pídeselo a Erik.</p>'; return; }
   if (box.length) return flush();
   const at = ++stamp;
-  try { const r = await call('teamData', k); if (at !== stamp || box.length) return; S = r; keep(); $('off').hidden = true; draw(); }
+  try { const r = await call('teamData', k); if (at !== stamp || box.length) return; S = r; keep(); $('off').hidden = true; if ((document.activeElement || {}).type !== 'date') draw(); }
   catch (e) {
     if (e.server && /Enlace/.test(e.message)) askPin();
     else if (S) { $('off').textContent = 'Sin conexión. Puede que lo que ves no esté al día.'; $('off').hidden = false; }
@@ -63,24 +66,37 @@ async function load() {
 
 function draw() {
   if (!S) return;
-  if (!P(piso)) piso = P(store.get(KEY + '_p')) ? store.get(KEY + '_p') : S.pisos[0].name;
-  if (!F.d) F.d = S.today; if (!P(F.p)) { F.p = piso; F.m = saved(F.d, F.p); }
-  $('nav').hidden = false; $('nav').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-current', b.dataset.v === view ? 'page' : 'false'); });
-  $('ttl').textContent = view === 'arm' ? 'Armario' : 'Mis horas';
-  $('tabs').innerHTML = view === 'arm' ? S.pisos.map(p => `<button data-piso="${esc(p.name)}" aria-pressed="${p.name === piso}">${esc(p.name)}</button>`).join('') : ''; $('tabs').hidden = view !== 'arm';
-  $('m').innerHTML = view === 'arm' ? arm() : hor();
+  const first = $('pager').hidden, n = S.pisos.length * 2;
+  if (first) { $('pager').innerHTML = S.pisos.map(p => `<section class="pg ${COLOR[p.name] || ''}" aria-label="${esc(p.name)}: Almacén"></section><section class="pg ${COLOR[p.name] || ''}" aria-label="${esc(p.name)}: Mis horas"></section>`).join('');
+    $('tabs').innerHTML = S.pisos.map((p, i) => `<button class="${COLOR[p.name] || ''}" data-half="${i}">${esc(p.name)}</button>`).join('');
+    $('m').hidden = $('ttl').hidden = true; $('pager').hidden = $('tabs').hidden = $('nav').hidden = false; pg = Math.min(pg, n - 1); }
+  [...$('pager').children].forEach((el, i) => { const p = pisoOf(i); F[p] = F[p] || { d: S.today, m: saved(S.today, p), other: false }; el.innerHTML = '<div class="in-pg">' + (i % 2 ? hor(p) : alm(p)) + '</div>'; });
+  mark(); if (first) jump(false);
 }
-const arm = () => '<p class="lead">Si coges algo, pulsa el botón. Nada más.</p>' + groups(P(piso).items).map(([g, l]) => `<h2>${esc(g)}</h2><ul>` + l.map(i =>
-  `<li class="r${i.n === 0 ? ' z' : ''}">${pic(i.id)}<div><b>${esc(i.t)}</b><span>${left(i)}</span>${low(i) ? '<em>Apuntado para comprar</em>' : ''}</div>${i.n ? `<button class="btn pri" data-take="${i.id}" aria-label="Cojo 1: ${esc(i.t)}">Cojo 1</button>` : ''}</li>`).join('') + '</ul>').join('');
-function hor() {
-  const y = addDay(S.today, -1), was = saved(F.d, F.p), mode = F.other || (F.d !== S.today && F.d !== y) ? 'o' : F.d === S.today ? 't' : 'y', min = Object.keys(S.hours).sort()[0] + '-01';
+/** Marca dónde está: mitad de arriba, botón de abajo y color. */
+function mark() {
+  document.body.className = 'her ' + (COLOR[pisoOf(pg)] || '');
+  $('tabs').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', i === pg >> 1));
+  $('nav').querySelectorAll('button').forEach((b, i) => { b.classList.toggle('on', i === pg % 2); b.setAttribute('aria-current', i === pg % 2 ? 'page' : 'false'); });
+  [...$('pager').children].forEach((el, i) => el.inert = i !== pg);
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--brand').trim(); store.set(KEY + '_pg', pg);
+}
+function jump(smooth) { const el = $('pager'); going = smooth ? Date.now() + 800 : 0; el.scrollTo({ left: pg * el.clientWidth, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' }); }
+function go(i) { if (i === pg) return $('pager').children[pg].scrollTo({ top: 0, behavior: 'smooth' }); pg = i; mark(); jump(true); }
+$('pager').addEventListener('scroll', () => { const el = $('pager'), i = Math.round(el.scrollLeft / el.clientWidth); if (going && Date.now() < going) { if (i === pg && Math.abs(el.scrollLeft - pg * el.clientWidth) < 2) going = 0; return; } going = 0; if (S && el.clientWidth && i !== pg && el.children[i]) { pg = i; mark(); } }, { passive: true });
+$('pager').addEventListener('touchstart', () => going = 0, { passive: true });
+addEventListener('resize', () => { if (S && !$('pager').hidden) jump(false); });
+const alm = p => '<p class="lead">Si coges algo, pulsa el botón. Nada más.</p>' + groups(P(p).items).map(([g, l]) => `<h2>${esc(g)}</h2><ul>` + l.map(i =>
+  `<li class="r${i.n === 0 ? ' z' : ''}">${pic(i.id)}<div><b>${esc(i.t)}</b><span>${left(i)}</span>${low(i) ? '<em>Apuntado para comprar</em>' : ''}</div>${i.n ? `<button class="btn pri" data-take="${i.id}" data-p="${esc(p)}" aria-label="Cojo 1: ${esc(i.t)}">Cojo 1</button>` : ''}</li>`).join('') + '</ul>').join('');
+function hor(p) {
+  const f = F[p], y = addDay(S.today, -1), was = saved(f.d, p), mode = f.other || (f.d !== S.today && f.d !== y) ? 'o' : f.d === S.today ? 't' : 'y', min = Object.keys(S.hours).sort()[0] + '-01';
   return `<span class="lab">Día</span><div class="seg"><button data-day="t" aria-pressed="${mode === 't'}">Hoy</button><button data-day="y" aria-pressed="${mode === 'y'}">Ayer</button><button data-day="o" aria-pressed="${mode === 'o'}">Otro día</button></div>` +
-    (mode === 'o' ? `<input class="in" type="date" id="fd" aria-label="Día" value="${F.d}" min="${min}" max="${S.today}">` : '') +
-    `<span class="lab">Piso</span><div class="seg">${S.pisos.map(p => `<button data-fp="${esc(p.name)}" aria-pressed="${p.name === F.p}">${esc(p.name)}</button>`).join('')}</div>` +
-    `<span class="lab">Tiempo</span>${timeHtml(F.m)}` + (was ? `<p class="hint">Ya tienes ${hm(was)} en ${esc(F.p)} ese día. Si guardas, se cambia.</p>` : '') +
-    `<button class="btn pri wide" id="save"${F.m && F.m !== was ? '' : ' disabled'}>${was ? 'Cambiar' : 'Guardar'}</button>` + (was ? '<button class="btn bad wide" id="del" style="margin-top:8px">Borrar</button>' : '') +
-    Object.keys(S.hours).sort().reverse().map((m, i) => { const l = hourList(S.hours[m]); if (i && !l.length) return '';
-      return `<div class="sum"><h2>${monTxt(m)}</h2><strong>${hm(total(l))}</strong></div>` + (l.length ? l.map(x => `<button class="h" data-ed="${x.d}|${esc(x.p)}"><time>${dayTxt(x.d)}</time><b>${esc(x.p)}</b><span>${hm(x.m)}</span>${ico(PEN)}</button>`).join('') : '<p class="no">Todavía no has apuntado nada este mes.</p>'); }).join('');
+    (mode === 'o' ? `<input class="in" type="date" aria-label="Día" value="${f.d}" min="${min}" max="${S.today}">` : '') +
+    `<span class="lab">Tiempo en ${esc(p)}</span>${timeHtml(f.m)}` + (was ? `<p class="hint">Ya tienes ${hm(was)} en ${esc(p)} ese día. Si guardas, se cambia.</p>` : '') +
+    `<button class="btn pri wide" data-save${f.m && f.m !== was ? '' : ' disabled'}>${was ? 'Cambiar' : 'Guardar'}</button>` + (was ? '<button class="btn bad wide" data-del style="margin-top:8px">Borrar</button>' : '') +
+    Object.keys(S.hours).sort().reverse().map((m, i) => { const l = hourList(S.hours[m]), mine = l.filter(x => x.p === p), rest = byPiso(l.filter(x => x.p !== p)); if (i && !l.length) return '';
+      return `<div class="sum"><h2>${monTxt(m)}</h2><strong>${hm(total(mine))}</strong></div>` + (rest.length ? `<p class="also">${rest.map(x => esc(x[0]) + ' ' + hm(x[1])).join(' · ')} · Total ${hm(total(l))}</p>` : '') +
+        (l.length ? l.map(x => `<button class="h${x.p === p ? '' : ' dim'}" data-ed="${x.d}|${esc(x.p)}"><time>${dayTxt(x.d)}</time><b>${esc(x.p)}</b><span>${hm(x.m)}</span>${ico(PEN)}</button>`).join('') : '<p class="no">Todavía no has apuntado nada este mes.</p>'); }).join('');
 }
 function put(d, p, m) { const h = S.hours[d.slice(0, 7)] = S.hours[d.slice(0, 7)] || {}; if (m) h[d + '|' + p] = m; else delete h[d + '|' + p]; stamp++; push('teamHours', d, p, m); }
 
@@ -88,24 +104,24 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
   if (b.id === 'again') return load();
   if (!S) return;
-  if (D.v) { view = D.v; store.set(KEY + '_v', view); if (view === 'hor') { F = { d: S.today, p: piso, m: saved(S.today, piso), other: false }; } draw(); scrollTo(0, 0); return load(); }
-  if (D.piso) { piso = D.piso; store.set(KEY + '_p', piso); draw(); scrollTo(0, 0); return; }
+  if (D.v) return go((pg >> 1) * 2 + (D.v === 'hor' ? 1 : 0));
+  if (D.half) return go(Number(D.half) * 2 + pg % 2);
   if (D.take) {
-    const p = piso, i = item(p, D.take); if (!i.n) return;
+    const p = D.p, i = item(p, D.take); if (!i.n) return;
     const op = newOp(); i.n--; stamp++; push('teamTake', p, i.id, op); draw(); try { navigator.vibrate(18); } catch (x) {}
     return toast('Apuntado: ' + i.t, 'Deshacer', () => { const j = item(p, D.take); j.n = (j.n || 0) + 1; stamp++;
       const at = box.findIndex(o => o.args[2] === op); if (at > 0 || (at === 0 && !sending)) { box.splice(at, 1); keep(); } else push('teamUndo', p, op); draw(); });
   }
-  if (D.day) { F.other = D.day === 'o'; if (D.day !== 'o') F.d = D.day === 't' ? S.today : addDay(S.today, -1); F.m = saved(F.d, F.p); return draw(); }
-  if (D.fp) { F.p = D.fp; F.m = saved(F.d, F.p); return draw(); }
-  if (D.m || D.dm) { F.m = timeTap(b, F.m); return draw(); }
-  if (D.ed) { [F.d, F.p] = D.ed.split('|'); F.other = false; F.m = saved(F.d, F.p); draw(); return scrollTo({ top: 0, behavior: 'smooth' }); }
-  if (b.id === 'save') { const { d, p, m } = F; put(d, p, m); const next = S.pisos.find(x => !saved(d, x.name)); if (next) { F.p = next.name; F.m = 0; } draw(); return toast(`Guardado: ${p}, ${hm(m)}`); }
-  if (b.id === 'del') { const { d, p, m } = F, was = saved(d, p); put(d, p, 0); F.m = 0; draw(); return toast(`Borrado: ${p}, ${hm(was)}`, 'Deshacer', () => { put(d, p, was); F.m = saved(F.d, F.p); draw(); }); }
+  const p = pisoOf(pg), f = F[p], show = () => { f.m = saved(f.d, p); draw(); };
+  if (D.day) { f.other = D.day === 'o'; if (D.day !== 'o') f.d = D.day === 't' ? S.today : addDay(S.today, -1); return show(); }
+  if (D.m || D.dm) { f.m = timeTap(b, f.m); return draw(); }
+  if (D.ed) { const [d, q] = D.ed.split('|'), i = S.pisos.findIndex(x => x.name === q) * 2 + 1; F[q] = { d, m: saved(d, q), other: false }; draw(); $('pager').children[i].scrollTo({ top: 0, behavior: i === pg ? 'smooth' : 'instant' }); return i === pg ? 0 : go(i); }
+  if ('save' in D) { put(f.d, p, f.m); draw(); return toast(`Guardado: ${p}, ${hm(f.m)}`); }
+  if ('del' in D) { const d = f.d, was = saved(d, p); put(d, p, 0); show(); return toast(`Borrado: ${p}, ${hm(was)}`, 'Deshacer', () => { put(d, p, was); show(); }); }
 });
-document.addEventListener('change', e => { if (e.target.id !== 'fd') return; const v = e.target.value; if (!v || v > S.today || !S.hours[v.slice(0, 7)]) { toast('Elige un día de este mes o del anterior.'); return draw(); } F.d = v; F.other = true; F.m = saved(F.d, F.p); draw(); });
+document.addEventListener('change', e => { if (e.target.type !== 'date') return; const v = e.target.value, p = pisoOf(pg), f = F[p]; if (!v || v > S.today || !S.hours[v.slice(0, 7)]) { toast('Elige un día de este mes o del anterior.'); return draw(); } f.d = v; f.other = true; f.m = saved(v, p); draw(); });
 addEventListener('online', () => load()); document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-setInterval(() => { if (!document.hidden && !(document.activeElement && document.activeElement.id === 'fd')) load(); }, 90000);
+setInterval(() => { if (!document.hidden && (document.activeElement || {}).type !== 'date') load(); }, 90000);
 if (L) { const u = f => new URL(f, location.href).href, l = document.createElement('link'); l.rel = 'manifest'; l.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: 'Limpieza', short_name: 'Limpieza', lang: 'es', display: 'standalone', start_url: u('equipo.html?k=' + encodeURIComponent(L)), scope: u('equipo'), background_color: '#ffffff', theme_color: '#23573A', icons: [{ src: u('icon-192.png'), sizes: '192x192', type: 'image/png' }, { src: u('icon-512.png'), sizes: '512x512', type: 'image/png' }] })); document.head.append(l); }
 if (S && k) draw(); else S = null; load();
 }
