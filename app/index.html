@@ -405,6 +405,13 @@
     #word { display: flex; align-items: center; gap: 9px; height: 60px; margin: 6px 4px 12px; } #word .mk { width: 36px; height: 36px; } #word b { font-size: 17px; }
     #nav button { flex: none; flex-direction: row; justify-content: flex-start; gap: 11px; min-height: 42px; padding: 0 12px; border-radius: var(--r); font-size: 15px; color: #DCE7DD; } #nav button.on { background: var(--brand-d); color: #fff; font-weight: 600; } #nav button.on::before { display: none; } #nav button:hover:not(.on) { background: rgba(248,244,232,.1); } #nav button:focus-visible { outline-color: var(--cream); } #nav button .ic { width: 21px; height: 21px; }
     .top { padding: 0 14px 0 10px; } .top h1 { font-size: 21px; }
+    /* Calendario: sin barra de arriba; solo la tabla, que se desplaza a los dos lados con las habitaciones fijas. Los botones van en la esquina */
+    #pgCal > .top { display: none; }
+    .corner, .room { position: sticky; left: 0; z-index: 3; } .corner { background: var(--bg); }
+    .cbtns { display: flex; justify-content: space-between; } .cbtns .ib { width: 38px; height: 38px; } .cbtns .new { background: var(--brand); color: #fff; } .cbtns .new.ib:hover { background: var(--brand-d); }
+    .bar .bi { left: calc(var(--side) + 10px); }
+    .day .mo { display: none; } .mos { position: absolute; left: var(--side); top: 3px; display: flex; pointer-events: none; z-index: 1; } .mos div { flex: none; } .mos span { position: sticky; left: var(--side); display: inline-block; padding: 0 7px; font-size: 12px; line-height: 14px; font-weight: 700; white-space: nowrap; }
+    body.busy .hrow::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: linear-gradient(90deg, transparent, #7FB394, transparent) 0 0 / 40% 100% no-repeat; animation: run 1.1s linear infinite; }
     #newBk { width: auto; display: inline-flex; gap: 6px; align-items: center; height: 38px; padding: 0 14px 0 10px; margin-left: 6px; background: var(--brand); color: #fff; font-weight: 600; } #newBk .ic { width: 19px; height: 19px; } #newBk:hover { background: var(--brand-d); }
     #title { cursor: pointer; }
     .page.ovl { left: var(--sidew); }
@@ -583,7 +590,11 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   };
   const colorOf = room => { const p = data && data.properties.find(x => x.rooms.includes(room)); return tone(p ? p.color : '#5f6368')[0]; };
 
-  let start = add(todayIso(), -2), span = 92, data = null;
+  // En el PC el calendario no tiene botones de fecha: empieza con un mes de pasado a la izquierda y carga más al acercarse a un borde
+  let endless = DESK.matches;
+  const back = () => endless ? 33 : 2, span0 = () => back() + 90;
+  let pos = { d: add(todayIso(), -2), f: 0 }, moreFail = 0;   // pos (PC): primer día a la vista y qué parte de él ya ha pasado
+  let start = add(todayIso(), -back()), span = span0(), data = null;
   let loadSeq = 0, loadedAt = 0, curDay = todayIso(), shown = null;   // shown: periodo que se ve ahora mismo
   let W_ = 38, toLeft = false, pick = null, flashId = '';              // W_: ancho de un día
 
@@ -602,7 +613,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   // la app se queda abierta de un día para otro: «hoy» y «mañana» avanzan solos si no se había elegido otra fecha
   function rollDay() {
     const t = todayIso(); if (t === curDay) return;
-    if (start === add(curDay, -2)) start = add(t, -2);
+    if (start === add(curDay, -back())) start = add(t, -back());
+    if (endless && pos.d === add(curDay, -2)) pos = { d: add(t, -2), f: pos.f };
     if (dayIso === add(curDay, 1)) dayIso = add(t, 1);
     curDay = t;
   }
@@ -624,7 +636,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   function load() {
     if (!PIN) return showLock('');   // nunca se pregunta al servidor sin PIN (los fallos bloquean a todos)
     rollDay(); busy(1);
-    const seq = ++loadSeq, home = start === add(curDay, -2) && span === 92;
+    const seq = ++loadSeq, home = start === add(curDay, -back()) && span === span0();
     const from = add(start, -1), to = add(start, span + 15);   // 2 semanas de más: la copia guardada sigue sirviendo días después
     if (!data) $('grid').innerHTML = SK + SK;
     run('getData', from, to).then(res => {
@@ -634,7 +646,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     }, e => {
       busy(-1); if (seq !== loadSeq || pinError(e)) return;
       if (!data || !shown) { $('grid').innerHTML = `<div class="err">${esc(errTxt(e))}<br><button class="btn" id="again" style="margin-top:12px">Reintentar</button></div>`; $('again').onclick = load; return; }
-      if (!covers()) { start = shown.start; span = shown.span; toLeft = false; render(); toast(errTxt(e)); }   // se queda en el periodo que sí tiene datos
+      if (!covers()) { moreFail = Date.now(); start = shown.start; span = shown.span; toLeft = false; render(); toast(errTxt(e)); }   // se queda en el periodo que sí tiene datos
       setStatus(true);
     });
   }
@@ -654,8 +666,12 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const extra = [...new Set(data.events.map(e => e.room || 'Sin habitación'))].filter(r => !known.has(r)).sort();
     if (extra.length) props.push({ name: 'Otros', color: '#5f6368', rooms: extra });
 
-    let h = '<div class="hrow"><div class="corner"><select id="span" aria-label="Cuánto tiempo se ve">' +
-      [[14, '2 sem'], [31, '1 mes'], [62, '2 mes'], [92, '3 mes'], [183, '6 mes'], [365, '12 mes']].map(([v, l]) => `<option value="${v}"${v === span ? ' selected' : ''}>${l}</option>`).join('') + '</select><small>Libres</small></div>';
+    const months = [];
+    if (endless) days.forEach(d => { const m = d.slice(0, 7), l = months[months.length - 1]; if (l && l.m === m) l.n++; else months.push({ m, n: 1 }); });
+    let h = '<div class="hrow"><div class="corner">' + (endless ? `<div class="cbtns"><button class="ib new" data-c="new" aria-label="Crear reserva" title="Crear reserva">${ic('plus')}</button><button class="ib" data-c="find" aria-label="Buscar" title="Buscar">${ic('find')}</button>` +
+      `<button class="ib" data-c="re" aria-label="Actualizar" title="Actualizar (datos de las ${esc(data.updated.slice(11, 16))})">${ic('re')}</button></div>` : '<select id="span" aria-label="Cuánto tiempo se ve">' +
+      [[14, '2 sem'], [31, '1 mes'], [62, '2 mes'], [92, '3 mes'], [183, '6 mes'], [365, '12 mes']].map(([v, l]) => `<option value="${v}"${v === span ? ' selected' : ''}>${l}</option>`).join('') + '</select>') + '<small>Libres</small></div>' +
+      (endless ? '<div class="mos" aria-hidden="true">' + months.map(x => `<div style="width:${x.n * W}px"><span>${MONTHS[+x.m.slice(5) - 1]}${x.m.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + x.m.slice(0, 4)}</span></div>`).join('') + '</div>' : '');
     days.forEach((d, i) => {
       const dt = D(d), wd = dt.getUTCDay(), n = dt.getUTCDate(), free = freeRooms(data, d, add(d, 1)).filter(r => !isFull(r)).length;
       const mo = n === 1 || (i === 0 && n < 27) ? MONTHS[dt.getUTCMonth()] : '';
@@ -689,39 +705,51 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     });
     pick = null;
     const g = $('grid'); g.style.setProperty('--day', W + 'px'); g.style.setProperty('--sat', sat * W + 'px'); g.innerHTML = h;
-    if (toLeft) { toLeft = false; $('wrap').scrollLeft = 0; }
+    if (endless) $('wrap').scrollLeft = (diff(start, pos.d) + pos.f) * W;   // al añadir días por la izquierda, lo que se ve no se mueve
+    else if (toLeft) { toLeft = false; $('wrap').scrollLeft = 0; }
     if (flashId) flash();
     syncTitle();
   }
   // el título es el mes que se está viendo, también al desplazarse
-  const firstSeen = () => add(start, Math.max(0, Math.min(span - 1, Math.floor(($('wrap').scrollLeft - px('--side')) / W_ + .3))));
+  const firstSeen = () => endless ? (pos.f > .7 ? add(pos.d, 1) : pos.d) : add(start, Math.max(0, Math.min(span - 1, Math.floor(($('wrap').scrollLeft - px('--side')) / W_ + .3))));
   function syncTitle() {
     if (!shown) return;
     const d = D(firstSeen()), t = MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear(), T = t[0].toUpperCase() + t.slice(1);
     if ($('title').textContent !== T) $('title').textContent = T;
   }
   let raf = 0;
-  $('wrap').addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; syncTitle(); }); }, { passive: true });
+  $('wrap').addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (endless) scrolled(); syncTitle(); }); }, { passive: true });
+  function scrolled() {
+    const w = $('wrap'); if (!shown || !w.clientWidth) return;   // con otra pestaña abierta no hay posición que guardar
+    const x = w.scrollLeft / W_, i = Math.floor(x + .001); pos = { d: add(shown.start, i), f: Math.max(0, x - i) };
+    if (!covers() || Date.now() - moreFail < 10000) return;      // ya se están pidiendo más días, o acaba de fallar
+    const t = todayIso(), near = 30 * W_, end = add(start, span);
+    if (w.scrollLeft < near && start > add(t, -400)) { start = add(start, -62); span += 62; load(); }
+    else if (w.scrollWidth - w.clientWidth - w.scrollLeft < near && end < add(t, 550)) { span += 62; load(); }
+  }
+  DESK.addEventListener('change', () => { endless = DESK.matches; pos = { d: add(todayIso(), -2), f: 0 }; start = add(todayIso(), -back()); span = span0(); toLeft = true; if (covers()) render(); load(); });
   // ir a una fecha: si ya está cargada se desplaza; si no, se pide ese periodo
   function goDate(d, smooth) {
-    const w = $('wrap'), i = diff(start, d), x = i <= 0 ? 0 : px('--side') + i * W_;
+    const w = $('wrap'), i = diff(start, d), x = i <= 0 ? 0 : (endless ? 0 : px('--side')) + i * W_;
     if (covers() && i >= 0 && x <= w.scrollWidth - w.clientWidth) { w.scrollTo({ left: x, behavior: smooth === false ? 'auto' : 'smooth' }); return; }
-    start = d; toLeft = true; if (covers()) render(); load();
+    if (endless) { pos = { d, f: 0 }; start = add(d, -back()); span = span0(); } else { start = d; toLeft = true; }
+    if (covers()) render(); load();
   }
   const monthStart = (d, n) => { const x = D(d); return iso(new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, 1))); };
   $('prev').onclick = () => { const f = firstSeen(), m = monthStart(f, 0); goDate(diff(m, f) > 3 ? m : monthStart(f, -1)); };
   $('next').onclick = () => goDate(monthStart(firstSeen(), 1));
-  $('title').onclick = () => { const h = add(todayIso(), -2); if (start === h && covers()) $('wrap').scrollTo({ left: 0, behavior: 'smooth' }); else { start = h; toLeft = true; if (covers()) render(); load(); } };
+  $('title').onclick = () => { if (endless) return goDate(add(todayIso(), -2)); const h = add(todayIso(), -2); if (start === h && covers()) $('wrap').scrollTo({ left: 0, behavior: 'smooth' }); else { start = h; toLeft = true; if (covers()) render(); load(); } };
   $('reload').onclick = () => { dayCache = {}; load(); };
   $('grid').addEventListener('change', e => { if (e.target.id !== 'span') return; span = +e.target.value; if (covers()) render(); load(); });
   $('grid').addEventListener('click', ev => {
+    const c = ev.target.closest('[data-c]'); if (c) { c.dataset.c === 'new' ? $('newBk').click() : c.dataset.c === 'find' ? openFind() : $('reload').click(); return; }
     const b = ev.target.closest('.bar'); if (b) return openSheet(data.events[+b.dataset.i]);
     const p = ev.target.closest('.pick'); if (p) return bookFrom(p.dataset.r, p.dataset.d);
     const d = ev.target.closest('.day'); if (d) { navPush(); dayIso = d.dataset.d; showTab('day'); return; }
     // tocar un hueco lo marca; tocarlo otra vez abre Reservar con esa habitación y esa noche
     const l = ev.target.closest('.lane'); if (pick) { pick.remove(); pick = null; }
     if (!l) return;
-    const i = Math.floor((ev.clientX - l.getBoundingClientRect().left) / W_), day = add(start, i);
+    const i = Math.floor((ev.clientX - l.getBoundingClientRect().left) / W_), day = add(shown.start, i);
     if (day < todayIso() || !data.properties.some(p => p.rooms.includes(l.dataset.r))) return;
     pick = document.createElement('button'); pick.className = 'pick'; pick.dataset.r = l.dataset.r; pick.dataset.d = day;
     pick.setAttribute('aria-label', 'Reservar ' + l.dataset.r + ' desde el ' + pretty(day)); pick.style.left = i * W_ + 2 + 'px'; pick.innerHTML = ic('plus'); l.appendChild(pick);
@@ -1501,7 +1529,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   }
   document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
     if (b.dataset.t === 'msg' && tab === 'msg' && openKey) { if (!DESK.matches) closeThread(); return; }  // tocar Mensajes dentro de una conversación = volver a la lista
-    if (b.dataset.t === 'cal' && tab === 'cal') { openPri(); return; }   // tocar Calendario estando en él = abrir Reservar
+    if (b.dataset.t === 'cal' && tab === 'cal') { if (endless) $('title').click(); else openPri(); return; }   // tocar Calendario estando en él = abrir Reservar; en el PC, volver a hoy
     if (b.dataset.t === tab) return;
     navPush(); if (b.dataset.t === 'msg' && !DESK.matches) openKey = ''; showTab(b.dataset.t);
   });
@@ -1635,7 +1663,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     slideTo(pri, 0, msFor(W() - (from || 0), vel || 0), () => { pri.classList.remove('ovl'); pri.style.transform = ''; navPush(); showTab('pri'); });
   }
   hSwipe($('wrap'), {
-    can: e => tab === 'cal' && $('wrap').scrollLeft <= 1 && !noDrag(e) && !pri._stop,
+    can: e => tab === 'cal' && !endless && $('wrap').scrollLeft <= 1 && !noDrag(e) && !pri._stop,
     dir: dx => dx > 0,
     start: () => { setNavH(); pri.classList.add('on', 'ovl'); pri.style.transition = ''; pri.style.transform = `translateX(${-W()}px)`; },
     move: dx => { pri.style.transform = `translateX(${Math.min(0, dx - W())}px)`; },
