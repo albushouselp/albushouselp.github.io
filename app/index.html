@@ -439,6 +439,7 @@
     #tiles { grid-template-columns: repeat(auto-fill, 170px); gap: 14px; } .tile:hover { background: var(--press); }
     #doorsBox, #aLog, #aBar { margin: 0; } #aBar { max-width: none; padding-right: max(14px, calc(100% - 900px)); } #aLog { max-width: 900px; }
   }
+  @media (pointer: coarse) { .sliding #wrap, .sliding #dBody, .sliding #mList, .sliding .tscroll, .sliding #pForm { scrollbar-width: none; } .sliding #wrap::-webkit-scrollbar, .sliding #dBody::-webkit-scrollbar, .sliding #mList::-webkit-scrollbar, .sliding .tscroll::-webkit-scrollbar, .sliding #pForm::-webkit-scrollbar { display: none; } }   /* sin barra mientras se cambia de pantalla */
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -1561,11 +1562,12 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   // ---- gestos que siguen al dedo (nunca cambian de pestaña de abajo) ----
   const W = () => document.documentElement.clientWidth;
   const EASE = 'cubic-bezier(.22,.8,.24,1)';
+  const moving = new Set(), bars = (k, on) => { if (on) moving.add(k); else moving.delete(k); document.body.classList.toggle('sliding', moving.size > 0); };   // algo se mueve: sin barras de desplazamiento
   function slideTo(el, x, ms, cb) {
-    stopSlide(el);
+    stopSlide(el); bars(el, true);
     let timer = 0;
     const onEnd = e => { if (e.target === el && e.propertyName === 'transform') fin(); };   // no las transiciones de los botones de dentro
-    const clean = () => { clearTimeout(timer); el.removeEventListener('transitionend', onEnd); el._stop = null; el.style.transition = ''; };
+    const clean = () => { clearTimeout(timer); el.removeEventListener('transitionend', onEnd); el._stop = null; el.style.transition = ''; bars(el, false); };
     const fin = () => { clean(); cb && cb(); };
     el._stop = clean;
     el.addEventListener('transitionend', onEnd); timer = setTimeout(fin, ms + 80);
@@ -1576,6 +1578,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   function hSwipe(zone, o) {
     let x0 = 0, y0 = 0, dx = 0, st = 0, lx = 0, lt = 0, vel = 0;
     zone.addEventListener('touchstart', e => {
+      if (st === 2) fin(true, e.timeStamp);   // un segundo dedo a medio gesto: vuelve a su sitio
       st = 0;
       if (e.touches.length !== 1 || document.body.classList.contains('typing') || $('sheet').classList.contains('open') || !o.can(e)) return;
       x0 = lx = e.touches[0].clientX; y0 = e.touches[0].clientY; lt = e.timeStamp; vel = 0; dx = 0; st = 1;
@@ -1587,7 +1590,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         const ax = Math.abs(x - x0), ay = Math.abs(y - y0);
         if (ax < 9 && ay < 9) return;
         if (ay > ax * 0.75 || window.PULLING || !o.dir(x - x0)) { st = -1; return; }
-        st = 2; x0 = x - Math.sign(x - x0) - (o.start() || 0);   // start() puede devolver dónde estaba ya el panel
+        st = 2; bars(o, true); x0 = x - Math.sign(x - x0) - (o.start() || 0);   // start() puede devolver dónde estaba ya el panel
       }
       if (e.cancelable) e.preventDefault();
       dx = x - x0;
@@ -1599,6 +1602,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         if (now - lt > 90) vel = 0;                          // dedo parado antes de soltar: cuenta la posición, no la velocidad
         const v = vel * Math.sign(dx);                       // > 0: sigue hacia fuera; < 0: el dedo vuelve atrás
         o.end(!cancel && o.dir(dx) && v > -0.25 && (Math.abs(dx) > W() * 0.4 || (v > 0.45 && Math.abs(dx) > 20)), dx, vel);
+        bars(o, false);
       }
       st = 0;
     };

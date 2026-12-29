@@ -7,15 +7,19 @@
 <title>AHLP · Limpieza</title>
 <link rel="manifest" href="manifest.webmanifest?v=5"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="equipo.css">
 <style>
-html, body { overflow-x: clip; } main { touch-action: pan-y; }
-#side { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; overflow: hidden; background: #fff; pointer-events: none; } .slide { transition: transform .24s cubic-bezier(.3,.7,.2,1); }
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) { .own #side { left: 196px; } }
+/* pantallas una al lado de otra (.pn), cada una con su propio desplazamiento; #rl las mueve. Los colores de los pisos (t-…) son los de equipo.css */
+.own { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; } .own header, .own nav, .own .off { flex: none; position: relative; }
+#pgr { flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; } #rl { display: flex; height: 100%; will-change: transform; }
+.pn { flex: 0 0 100%; height: 100%; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom; } .in-pn { max-width: 680px; margin: 0 auto; padding: 0 var(--gut) 90px; }
+@media (pointer: coarse) { .mv .pn { scrollbar-width: none; } .mv .pn::-webkit-scrollbar { display: none; } }   /* sin barra mientras se mueve */
+.tabs button { transition: background-color .3s, color .3s; } .tabs.col { padding: 0; gap: 0; } .tabs.col button { flex: 1 1 auto; min-height: 50px; padding: 0 6px; border-radius: 0; background: var(--tile); color: var(--brand-d); } .tabs.col button[aria-pressed=true], .own .tabs.col button[aria-pressed=true] { background: var(--brand); color: var(--on, #fff); box-shadow: none; }
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) { .own nav { position: fixed; } .own .tabs { width: 100%; } }
 </style>
 </head>
 <body class="own">
 <header><div class="hd"><h1 id="ttl">Limpieza</h1><button class="sw" id="back"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>Utilities</button></div><div class="tabs" id="tabs"></div></header>
 <div class="off" id="off" role="status" hidden></div>
-<main id="m"><p class="wait">Cargando…</p></main>
+<main id="m"><p class="wait">Cargando…</p></main><div id="pgr" hidden><div id="rl"></div></div>
 <nav id="nav"><div class="word">Limpieza</div><button data-v="buy"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h2.500l2 11h10.500l2-8H6.500M9.500 19.500h.01M16.500 19.500h.01"/></svg>Compra<i id="nb" hidden></i></button><button data-v="arm"><svg class="ic" viewBox="0 0 24 24"><path d="M4 3.500h16v17H4zM4 12h16M10 8h4M10 16h4"/></svg>Almacén</button><button data-v="hor"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0M12 7.500V12l3 2"/></svg>Horas</button></nav>
 <div id="scrim" hidden></div><section id="sheet" role="dialog" aria-modal="true" aria-label="Horas" hidden></section>
 <div id="toast" role="status" hidden></div>
@@ -26,6 +30,7 @@ const PIN = store.get('albusPin') || '', KEY = 'gestion1', home = () => location
 let S = null, view = ['buy', 'arm', 'hor'].includes(store.get(KEY + '_v')) ? store.get(KEY + '_v') : 'buy', by = 'all', piso = '', per = '', month = '', E = null, stamp = 0, open = 0;
 let cart = []; try { S = JSON.parse(store.get(KEY) || 'null'); cart = JSON.parse(store.get(KEY + '_c') || '[]'); } catch (e) { S = null; }
 const P = n => S.pisos.find(p => p.name === n), who = id => S.team.find(t => t.id === id), label = t => t.name + ' · ' + t.pisos.join(' y ');
+const COLOR = { Sevilla: 't-sev', Raymond: 't-ray', Bentagache: 't-ben', Sol: 't-sol' };   // los mismos que en la web de ellas
 const FACE = { santa: '👱🏻‍♀️', isleta: '👩🏻' };
 async function load() {
   const at = ++stamp;
@@ -37,32 +42,38 @@ async function send(fn, ...args) { open++; stamp++; try { await call(fn, PIN, ..
 
 const need = i => i.buy ? 1 : i.want - i.n, needTxt = (n, i) => i.buy ? n + ' ' + (n === 1 ? i.buy : i.buy.replace(/^(\w+)/, '$1s')) : units(n, i.u);
 function buying() { const o = {}; S.pisos.forEach(p => p.items.filter(low).forEach(i => { (o[i.id] = o[i.id] || { i, n: 0, at: [] }); o[i.id].n += need(i); o[i.id].at.push([p.name, need(i)]); })); const order = S.pisos.flatMap(p => p.items.map(i => i.id)); return Object.values(o).sort((a, b) => order.indexOf(a.i.id) - order.indexOf(b.i.id)); }
+let railKey = '', html = [], pos = 0, late = false;   // pos: pantalla que se ve
 function draw() {
-  if (!S) return; if (!P(piso)) piso = S.pisos[0].name; if (!who(per)) per = S.team[0].id; const list = buying(); cart = cart.filter(c => list.some(x => x.i.id + x.n === c)); store.set(KEY + '_c', JSON.stringify(cart));
+  if (!S) return; if (busy) { late = true; return; }   // nada se redibuja mientras se mueve
+  if (!P(piso)) piso = S.pisos[0].name; if (!who(per)) per = S.team[0].id; const list = buying(); cart = cart.filter(c => list.some(x => x.i.id + x.n === c)); store.set(KEY + '_c', JSON.stringify(cart));
   $('nav').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-current', b.dataset.v === view ? 'page' : 'false'); });
   $('nb').hidden = !list.length; $('nb').textContent = list.length; $('ttl').textContent = { buy: 'Compra', arm: 'Almacén', hor: 'Horas' }[view];
-  $('tabs').innerHTML = subs().map(t => `<button data-t="${esc(t[0])}" aria-pressed="${t[0] === sub()}"${t[2] ? ` aria-label="${esc(t[2])}"` : ''}>${esc(t[1])}</button>`).join('');
-  const on = $('tabs').querySelector('[aria-pressed=true]'), T = $('tabs'); if (on) T.scrollLeft = on.offsetLeft - (T.clientWidth - on.offsetWidth) / 2;
-  $('m').innerHTML = body();
+  const l = subs(), i = Math.max(0, l.findIndex(t => t[0] === sub())), key = view + l.map(t => t[0]).join('|');
+  if (key !== railKey) {
+    railKey = key; html = []; pos = i; $('m').hidden = true; $('pgr').hidden = false; $('tabs').className = 'tabs' + (view === 'arm' ? ' col' : '');
+    $('tabs').innerHTML = l.map(t => `<button class="${COLOR[t[0]] || ''}" data-t="${esc(t[0])}"${t[2] ? ` aria-label="${esc(t[2])}"` : ''}>${esc(t[1])}</button>`).join('');
+    $('rl').innerHTML = l.map(t => `<section class="pn ${COLOR[t[0]] || ''}" aria-label="${esc(t[2] || t[1])}"><div class="in-pn"></div></section>`).join('');
+    $('rl').style.transition = 'none'; $('rl').style.transform = at(0); mark(pos); rest();
+  }
+  l.forEach((t, n) => { const h = view === 'buy' ? buy(list, t[0]) : view === 'arm' ? arm(t[0]) : hor(t[0]); if (h !== html[n]) { html[n] = h; $('rl').children[n].firstChild.innerHTML = h; } });
 }
 // subapartados de cada apartado: [clave, texto, texto para el lector de pantalla]
 const subs = () => view === 'buy' ? [['all', 'Todo junto'], ['piso', 'Por piso']] : view === 'arm' ? S.pisos.map(p => [p.name, p.name]) : S.team.map(t => [t.id, t.name + ' ' + (FACE[t.id] || ''), label(t)]);
 const sub = () => view === 'buy' ? by : view === 'arm' ? piso : per, setSub = v => { if (view === 'buy') by = v; else if (view === 'arm') piso = v; else per = v; };
-const body = () => view === 'buy' ? buy(buying()) : view === 'arm' ? arm() : hor();
-function buy(list) {
+function buy(list, by) {
   const un = S.pisos.map(p => [p.name, p.items.filter(i => i.n === null).length]).filter(x => x[1]);
   const tail = un.length ? '<h2>Sin contar</h2>' + un.map(([p, n]) => `<button class="h" data-count="${esc(p)}"><b>${esc(p)}</b><span>${n} ${n === 1 ? 'producto' : 'productos'}</span></button>`).join('') : '';
   if (!list.length) return `<p class="wait">No hay nada que comprar.</p>` + tail;
   if (by === 'all') return '<p class="lead">Marca lo que ya está en el carro.</p><ul>' + list.map(x => { const id = x.i.id + x.n, on = cart.includes(id);
     return `<li><button class="r s ckb" data-cart="${id}" aria-pressed="${on}">${pic(x.i.id)}<span><b>${esc(x.i.t)}</b><small>${esc(needTxt(x.n, x.i))} · ${x.at.map(a => esc(a[0]) + (x.at.length > 1 || a[1] > 1 ? ' ' + a[1] : '')).join(', ')}</small></span><span class="ck">${ico(CHECK)}</span></button></li>`; }).join('') + '</ul><div class="row"><button class="btn" id="copy">Copiar la lista</button></div>' + tail;
-  return '<p class="lead">Pulsa «Repuesto» cuando lo dejes en el almacén.</p>' + S.pisos.map(p => { const l = p.items.filter(low); return l.length ? `<h2>${esc(p.name)}</h2><ul>` + l.map(i => `<li class="r s">${pic(i.id)}<div><b>${esc(i.t)}</b><span>${need(i) === 1 ? 'Falta' : 'Faltan'} ${esc(needTxt(need(i), i))}</span></div><button class="btn" data-fill="${i.id}" data-p="${esc(p.name)}" aria-label="Repuesto: ${esc(i.t)}, ${esc(p.name)}">Repuesto</button></li>`).join('') + `</ul><div class="row"><button class="btn pri" data-fillall="${esc(p.name)}">Todo repuesto en ${esc(p.name)}</button></div>` : ''; }).join('') + tail;
+  return '<p class="lead">Pulsa «Repuesto» cuando lo dejes en el almacén.</p>' + S.pisos.map(p => { const l = p.items.filter(low); return l.length ? `<div class="${COLOR[p.name] || ''}"><h2>${esc(p.name)}</h2><ul>` + l.map(i => `<li class="r s">${pic(i.id)}<div><b>${esc(i.t)}</b><span>${need(i) === 1 ? 'Falta' : 'Faltan'} ${esc(needTxt(need(i), i))}</span></div><button class="btn" data-fill="${i.id}" data-p="${esc(p.name)}" aria-label="Repuesto: ${esc(i.t)}, ${esc(p.name)}">Repuesto</button></li>`).join('') + `</ul><div class="row"><button class="btn pri" data-fillall="${esc(p.name)}">Todo repuesto en ${esc(p.name)}</button></div></div>` : ''; }).join('') + tail;
 }
-function arm() {
+function arm(piso) {
   const p = P(piso), W = { c: 'Cogido', r: 'Repuesto', x: 'Corregido' };
-  return groups(p.items).map(([g, l]) => `<h2>${esc(g)}</h2><ul>` + l.map(i => `<li class="r s">${pic(i.id)}<div><b>${esc(i.t)}</b><span>${i.n === null ? 'Sin contar' : 'Reserva: ' + units(i.want, i.u)}</span>${low(i) ? '<em>Para comprar</em>' : ''}</div><div class="st"><button data-n="-1" data-id="${i.id}" aria-label="Quitar 1: ${esc(i.t)}">−</button><output>${i.n === null ? '?' : i.n}</output><button data-n="1" data-id="${i.id}" aria-label="Añadir 1: ${esc(i.t)}">+</button></div></li>`).join('') + '</ul>').join('') +
+  return groups(p.items).map(([g, l]) => `<h2>${esc(g)}</h2><ul>` + l.map(i => `<li class="r s">${pic(i.id)}<div><b>${esc(i.t)}</b><span>${i.n === null ? 'Sin contar' : 'Reserva: ' + units(i.want, i.u)}</span>${low(i) ? '<em>Para comprar</em>' : ''}</div><div class="st"><button data-n="-1" data-p="${esc(piso)}" data-id="${i.id}" aria-label="Quitar 1: ${esc(i.t)}">−</button><output>${i.n === null ? '?' : i.n}</output><button data-n="1" data-p="${esc(piso)}" data-id="${i.id}" aria-label="Añadir 1: ${esc(i.t)}">+</button></div></li>`).join('') + '</ul>').join('') +
     '<h2>Últimos cambios</h2>' + (p.log.length ? p.log.slice(0, 20).map(l => { const i = p.items.find(x => x.id === l.p) || { t: l.p }; return `<div class="h"><time style="width:104px">${new Date(l.t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Atlantic/Canary' })}</time><b>${W[l.a] || ''}: ${esc(i.t)}${l.a === 'c' ? '' : ' (' + l.n + ')'}</b><span style="font-weight:400;color:var(--mut)">${esc(l.w === 'nos' ? 'Nosotros' : (who(l.w) || {}).name || '')}</span></div>`; }).join('') : '<p class="no">Todavía no hay cambios.</p>');
 }
-function hor() {
+function hor(per) {
   return `<div class="mon"><button data-mon="-1" aria-label="Mes anterior">${ico('M15 5l-7 7 7 7')}</button><b>${monTxt(S.month)}</b><button data-mon="1" aria-label="Mes siguiente"${S.month >= S.today.slice(0, 7) ? ' disabled' : ''}>${ico('M9 5l7 7-7 7')}</button></div>` +
     [who(per)].map(t => { const l = hourList(t.hours); return `<div class="sum"><h2>${esc(t.pisos.join(' y '))}</h2><strong>${hm(total(l))}</strong></div>` + (l.length ? `<div class="split">${byPiso(l).map(x => `<span>${esc(x[0])} <b>${hm(x[1])}</b></span>`).join('')}</div>` + l.map(x => `<button class="h" data-ed="${t.id}|${x.d}|${esc(x.p)}"><time>${dayTxt(x.d)}</time><b>${esc(x.p)}</b><span>${hm(x.m)}</span>${ico(PEN)}</button>`).join('') : '<p class="no">Sin horas apuntadas este mes.</p>') +
       `<div class="row"><button class="btn" data-add="${t.id}">Añadir horas</button>${l.length ? `<button class="btn" data-sum="${t.id}">Copiar resumen</button>` : ''}</div>`; }).join('') +
@@ -85,14 +96,14 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
   if (b.id === 'back') { sendCounts(true); store.set('albusTab', store.get('albusTab') || 'cal'); return location.assign('./'); }
   if (b.id === 'again') return load(); if (!S) return;
-  if (D.v) { view = D.v; store.set(KEY + '_v', view); draw(); scrollTo(0, 0); return load(); }
-  if (D.t) { setSub(D.t); draw(); return scrollTo(0, 0); }
-  if (D.count) { view = 'arm'; piso = D.count; draw(); return scrollTo(0, 0); }
+  if (D.v) { still(); if (view === D.v) $('rl').children[pos].scrollTo({ top: 0, behavior: 'smooth' }); view = D.v; store.set(KEY + '_v', view); draw(); return load(); }
+  if (D.t) return go(subs().findIndex(t => t[0] === D.t));
+  if (D.count) { view = 'arm'; piso = D.count; return draw(); }
   if (D.cart) { cart = cart.includes(D.cart) ? cart.filter(x => x !== D.cart) : cart.concat(D.cart); draw(); const n = document.querySelector(`[data-cart="${D.cart}"]`); return n && n.focus({ preventScroll: true }); }
   if (b.id === 'copy') return copy('Lista de compra\n' + buying().map(x => `- ${x.i.t}: ${needTxt(x.n, x.i)} (${x.at.map(a => a[0] + ' ' + a[1]).join(', ')})`).join('\n'), 'Lista copiada');
   if (D.fill) { const p = D.p, i = P(p).items.find(x => x.id === D.fill), was = i.n; fill(p, [D.fill]); return toast(`Repuesto en ${p}: ${i.t}`, 'Deshacer', () => { P(p).items.find(x => x.id === D.fill).n = was; draw(); send('eqSet', p, { [D.fill]: was }); }); }
   if (D.fillall) { const p = D.fillall, l = P(p).items.filter(low), was = Object.fromEntries(l.map(i => [i.id, i.n])); fill(p, l.map(i => i.id)); return toast(`Todo repuesto en ${p}`, 'Deshacer', () => { P(p).items.forEach(i => { if (i.id in was) i.n = was[i.id]; }); draw(); send('eqSet', p, was); }); }
-  if (D.n) { const i = P(piso).items.find(x => x.id === D.id), y = scrollY; i.n = Math.max(0, Math.min(99, (i.n || 0) + Number(D.n))); (wait[piso] = wait[piso] || {})[i.id] = i.n; stamp++; draw(); scrollTo(0, y); sendCounts(); const n = document.querySelector(`[data-id="${D.id}"][data-n="${D.n}"]`); return n && n.focus({ preventScroll: true }); }
+  if (D.n) { const piso = D.p, i = P(piso).items.find(x => x.id === D.id); i.n = Math.max(0, Math.min(99, (i.n || 0) + Number(D.n))); (wait[piso] = wait[piso] || {})[i.id] = i.n; stamp++; draw(); sendCounts(); const n = document.querySelector(`[data-p="${piso}"][data-id="${D.id}"][data-n="${D.n}"]`); return n && n.focus({ preventScroll: true }); }
   if (D.mon) { month = addMon(S.month, Number(D.mon)); S.month = month; S.team.forEach(t => t.hours = {}); draw(); return load(); }
   if (D.ed) { const [id, d, p] = D.ed.split('|'), m = who(id).hours[d + '|' + p]; E = { id, d, p, m, was: m }; return sheet(); }
   if (D.add) { const t = who(D.add); E = { id: t.id, d: S.month === S.today.slice(0, 7) ? S.today : S.month + '-01', p: t.pisos[0], m: 0, was: 0 }; return sheet(); }
@@ -105,32 +116,40 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { if (e.target.id === 'ed' && E) { const v = e.target.value; if (v && v.slice(0, 7) === S.month && v <= S.today) E.d = v; else toast('Elige un día de este mes.'); sheet(); } });
 addEventListener('keydown', e => { if (e.key === 'Escape' && E) { E = null; sheet(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) sendCounts(true); else if (!E) load(); }); setInterval(() => { if (!document.hidden && !E) load(); }, 60000);
-// ---- deslizar entre subapartados ----
-let G = null, slid = 0;   // G: gesto en marcha
-const mv = (el, x) => { el.style.transform = x ? `translateX(${x}px)` : ''; };
-/** Prepara la página de al lado (d = 1 siguiente, -1 anterior). Sin página en ese lado, nada. */
-function aside(d) {
-  if (G.d === d) return; if (G.el) G.el.remove(); G.el = null; G.d = d; const l = subs(), was = sub(), to = l[l.findIndex(x => x[0] === was) + d]; if (!to) return;
-  setSub(to[0]); const h = body(); setSub(was); G.to = to[0]; G.el = document.createElement('div'); G.el.id = 'side'; G.el.inert = true; G.el.style.top = document.querySelector('header').getBoundingClientRect().bottom + 'px';
-  const pg = document.createElement('main'); pg.innerHTML = h; G.el.append(pg); document.body.append(G.el);
+// ---- cambiar de subapartado: la pantalla sigue al dedo; la pestaña cambia ya, no al final ----
+let busy = false, drag = null, restT;   // busy: algo se mueve
+const at = dx => `translate3d(calc(${-100 * pos}% + ${dx}px), 0, 0)`, shift = () => new DOMMatrix(getComputedStyle($('rl')).transform).m41 + pos * $('pgr').clientWidth;
+let shown = -1;
+function mark(i, again) { if (i === shown && !again) return; shown = i; [...$('tabs').children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); }
+/** Todo quieto: lo que cuesta trabajo se hace aquí y no durante el movimiento. */
+function rest() { clearTimeout(restT); busy = false; $('pgr').classList.remove('mv'); [...$('rl').children].forEach((p, n) => p.inert = n !== pos); mark(pos, true); const T = $('tabs'), on = T.children[pos]; if (on && T.scrollWidth > T.clientWidth) T.scrollTo({ left: on.offsetLeft - (T.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' }); if (late) { late = false; draw(); } }
+function start() { clearTimeout(restT); busy = true; $('pgr').classList.add('mv'); }
+function still() { drag = null; if (!busy) return; $('rl').style.transition = 'none'; $('rl').style.transform = at(0); rest(); }
+/** Termina el movimiento desde donde está (x). Misma duración y curva que en equipo.html (Erik, 29-12-2026). */
+const MS = 380;
+function settle(to, x) {
+  const el = $('rl'), w = $('pgr').clientWidth; x += (to - pos) * w; pos = to; setSub(subs()[to][0]); mark(to); el.children[to].inert = false;   // se puede tocar ya, sin esperar a que pare
+  el.style.transition = 'none'; el.style.transform = at(x); el.getBoundingClientRect(); el.style.setProperty('transition', `transform ${MS}ms cubic-bezier(.3,.55,.35,1)`, 'important');   // important: se anima también con «reducir movimiento»
+   el.style.transform = at(0); clearTimeout(restT); restT = setTimeout(rest, MS + 60);
 }
-function endSwipe(cancel) {
-  const g = G; if (!g) return; if (!g.on) { G = null; return; } if (g.end) return; g.end = true; slid = Date.now();
-  const w = $('m').parentElement.clientWidth, v = g.dx / Math.max(1, Date.now() - g.t), ok = !cancel && g.el && Math.sign(-g.dx) === g.d && (Math.abs(g.dx) > w * .3 || Math.abs(g.dx) > 30 && Math.abs(v) > .35);
-  $('m').classList.add('slide'); if (g.el) g.el.classList.add('slide'); void $('m').offsetWidth;
-  mv($('m'), ok ? -g.d * w : 0); if (g.el) g.el.style.transform = ok ? 'translateX(0)' : `translateX(${g.d * w}px)`;
-  setTimeout(() => { $('m').classList.remove('slide'); mv($('m'), 0); if (ok) { setSub(g.to); draw(); scrollTo(0, 0); } if (g.el) g.el.remove(); G = null; }, 250);
+function go(i) { if (i < 0) return; if (i === pos && !busy) return $('rl').children[i].scrollTo({ top: 0, behavior: 'smooth' }); const x = shift(); start(); settle(i, x); }
+{
+  const el = $('pgr');
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || !e.isPrimary || !S || E) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, last: [[e.timeStamp, e.clientX]] }; });
+  el.addEventListener('pointermove', e => {
+    const d = drag; if (!d || e.pointerId !== d.id) return; const mx = e.clientX - d.x;
+    if (!d.on) { if (Math.abs(mx) < 8 || Math.abs(mx) < Math.abs(e.clientY - d.y)) return; d.on = true; d.w = el.clientWidth; d.from = busy ? shift() : 0; if ((d.from > 0 && !pos) || (d.from < 0 && pos === html.length - 1)) d.from *= 4; d.x = e.clientX; el.setPointerCapture(d.id); start(); $('rl').style.transition = 'none'; }
+    d.last = d.last.filter(q => e.timeStamp - q[0] < 90).concat([[e.timeStamp, e.clientX]]);
+    d.my = e.clientX - d.x; const x = d.from + d.my, n = html.length; d.dx = (x > 0 && !pos) || (x < 0 && pos === n - 1) ? x / 4 : x;   // en los extremos cede un poco y vuelve
+    $('rl').style.transform = at(d.dx); mark(Math.max(0, Math.min(n - 1, pos + (d.my < -d.w * .3 ? 1 : d.my > d.w * .3 ? -1 : 0))));
+  });
+  el.addEventListener('touchmove', e => { if (drag && drag.on && e.cancelable) e.preventDefault(); }, { passive: false });   // si no, el navegador se come el toque siguiente
+  const end = (e, ok) => { const d = drag; if (!d || e.pointerId !== d.id) return; drag = null; if (!d.on) return;
+    const [t0, x0] = d.last[0], v = (e.clientX - x0) / Math.max(1, e.timeStamp - t0), dx = d.dx || 0, my = d.my || 0;   // my: lo que ha hecho el dedo; decide él, no dónde estuviera la pantalla si aún se movía. Un gesto corto y rápido también vale; si el dedo vuelve atrás, no
+    const to = !ok ? pos : (my < -d.w * .3 && v < .25) || (v < -.25 && my < -12) ? pos + 1 : (my > d.w * .3 && v > -.25) || (v > .25 && my > 12) ? pos - 1 : pos;
+    settle(to >= 0 && to < html.length ? to : pos, dx); };
+  el.addEventListener('pointerup', e => end(e, true)); el.addEventListener('pointercancel', e => end(e, false));
 }
-$('m').addEventListener('touchstart', e => { if (G) { if (!G.end) endSwipe(true); return; } if (e.touches.length !== 1 || E || !S) return; const t = e.touches[0]; G = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, d: 0 }; }, { passive: true });
-document.addEventListener('touchmove', e => {
-  if (!G || G.end) return; const t = e.touches[0]; if (e.touches.length > 1) return endSwipe(true); const dx = t.clientX - G.x, dy = t.clientY - G.y;
-  if (!G.on) { if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { G = null; return; } if (Math.abs(dx) < 12) return; G.on = true; G.x += Math.sign(dx) * 12; }
-  if (e.cancelable) e.preventDefault();   // el gesto es nuestro: el navegador no lo mezcla con el toque siguiente
-  G.dx = t.clientX - G.x; if (!G.dx) return; aside(G.dx < 0 ? 1 : -1);
-  mv($('m'), G.el ? G.dx : G.dx * .2); if (G.el) G.el.style.transform = `translateX(${G.d * $('m').parentElement.clientWidth + G.dx}px)`;
-}, { passive: false });
-document.addEventListener('touchend', () => endSwipe(false)); document.addEventListener('touchcancel', () => endSwipe(true));
-document.addEventListener('click', e => { if (Date.now() - slid < 300) { e.stopPropagation(); e.preventDefault(); } }, true);   // soltar el dedo no pulsa nada
 
 if (!PIN) home(); else { if (S) { S.month = S.month || S.today.slice(0, 7); draw(); } load(); }
 }
