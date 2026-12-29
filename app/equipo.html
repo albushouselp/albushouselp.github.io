@@ -83,18 +83,19 @@ function mark() {
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--brand').trim(); store.set(KEY + '_pg', pg); store.set(KEY + '_sub', sub);
 }
 // ---------- cambiar de pantalla: sigue al dedo y termina en MS; mientras se mueve no se ve la barra de desplazamiento ----------
-const MS = 190, at = dx => `translate3d(calc(${-100 * pg}% + ${dx}px), 0, 0)`; let mvT, drag = null;
+const MS = 380, at = dx => `translate3d(calc(${-100 * pg}% + ${dx}px), 0, 0)`; let mvT, drag = null;
 function moving(on) { clearTimeout(mvT); if (on) $('pager').classList.add('mv'); else mvT = setTimeout(() => $('pager').classList.remove('mv'), MS + 60); }
-function settle() { const el = $('rail'); el.style.transition = `transform ${MS}ms cubic-bezier(.2,.75,.3,1)`; el.style.transform = at(0); moving(false); }
+function settle() { const el = $('rail'); el.style.transition = `transform ${MS}ms cubic-bezier(.3,.55,.35,1)`; el.style.transform = at(0); moving(false); }
 function go(i, j) { if (i === pg && j === sub) return pane(i, j).scrollTo({ top: 0, behavior: 'smooth' }); moving(true); pg = i; sub = j; mark(); settle(); }
 {
   const el = $('pager');
   el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || !e.isPrimary || !S) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, last: [[e.timeStamp, e.clientX]] }; });
   el.addEventListener('pointermove', e => {
     const d = drag; if (!d || e.pointerId !== d.id) return; let dx = e.clientX - d.x;
-    if (!d.on) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return; d.on = true; d.x = e.clientX; dx = 0; el.setPointerCapture(d.id); moving(true); $('rail').style.transition = 'none'; }
+    if (!d.on) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return; d.on = true; d.x = e.clientX; dx = 0; el.setPointerCapture(d.id); moving(true);
+      d.base = new DOMMatrix(getComputedStyle($('rail')).transform).m41 + pg * el.clientWidth; $('rail').style.transition = 'none'; }   // base: si aún se estaba moviendo, sigue desde donde va
     d.last = d.last.filter(q => e.timeStamp - q[0] < 90).concat([[e.timeStamp, e.clientX]]);
-    d.dx = (dx > 0 && !pg) || (dx < 0 && pg === S.pisos.length - 1) ? dx / 4 : dx;   // en los extremos cede un poco y vuelve
+    dx += d.base; d.dx = (dx > 0 && !pg) || (dx < 0 && pg === S.pisos.length - 1) ? dx / 4 : dx;   // en los extremos cede un poco y vuelve
     $('rail').style.transform = at(d.dx);
   });
   const end = (e, ok) => { const d = drag; if (!d || e.pointerId !== d.id) return; drag = null; if (!d.on) return;
