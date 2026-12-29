@@ -99,8 +99,8 @@ function go(i, j) { if (i === pg && j === sub) return pane(i, j).scrollTo({ top:
     $('rail').style.transform = at(d.dx);
   });
   const end = (e, ok) => { const d = drag; if (!d || e.pointerId !== d.id) return; drag = null; if (!d.on) return;
-    const [t0, x0] = d.last[0], v = (e.clientX - x0) / Math.max(1, e.timeStamp - t0), dx = d.dx || 0, w = el.clientWidth;   // px por ms: un gesto corto y rápido también vale
-    const to = !ok ? pg : (dx < -w * .3 || (v < -.25 && dx < -12)) ? pg + 1 : (dx > w * .3 || (v > .25 && dx > 12)) ? pg - 1 : pg;
+    const [t0, x0] = d.last[0], v = (e.clientX - x0) / Math.max(1, e.timeStamp - t0), dx = d.dx || 0, fx = e.clientX - d.x, w = el.clientWidth;   // px por ms: un gesto corto y rápido también vale
+    const to = !ok ? pg : (fx < -w * .3 || (v < -.25 && fx < -12)) ? pg + 1 : (fx > w * .3 || (v > .25 && fx > 12)) ? pg - 1 : pg;
     if (to !== pg && S.pisos[to]) { const from = pg; pg = to; $('rail').style.transform = at(dx - (from - to) * w); $('rail').getBoundingClientRect(); mark(); }
     settle(); };
   el.addEventListener('pointerup', e => end(e, true)); el.addEventListener('pointercancel', e => end(e, false));
