@@ -911,7 +911,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const regCopy = (pago, name) => {
       $('regBox').hidden = false; $('regPay').querySelectorAll('button').forEach(x => x.disabled = true);
       let auto = false;
-      copyFrom(run('regLink', e.id, pago).then(r => { auto = r.auto; return r; }), $('regMsg'), () => (name ? 'Pago: ' + name + '. ' : '') + (auto ? 'Se envía solo a SES el día de llegada.' : 'Aún no se envía a SES: mándale también el de CheckinScan.'), () => { if ($('regPay')) $('regPay').innerHTML = ''; });
+      copyFrom(run('regLink', e.id, pago).then(r => { auto = r.auto; return r; }), $('regMsg'), () => (name ? 'Pago: ' + name + '. ' : '') + (auto ? 'Se envía solo a SES el día de llegada.' : 'El parte de esta reserva ya se envió a SES.'), () => { if ($('regPay')) $('regPay').innerHTML = ''; });
     };
     if ($('regLnk')) $('regLnk').onclick = () => {
       $('regMsg').textContent = ''; if (!e.direct) return regCopy('', '');
