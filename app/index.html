@@ -1285,6 +1285,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
 
   // ---- precio directo (precio público de Airbnb × 0,865, redondeado hacia arriba a 5 €) y reserva por fuera ----
   let pGuests = 1, pRooms = null;
+  const minTxt = r => `En Airbnb la estancia mínima es de ${nightsTxt(r.min)}.`;
   const eur = n => (Math.round(n * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
   // el precio calculado solo vale para esa habitación, fechas y huéspedes: si algo cambia, se borra (lo escrito a mano se queda)
   let priceSeq = 0, autoPrice = '';
@@ -1386,8 +1387,18 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     if (!room || !ci || !co || co <= ci) return no('Revisa las fechas.');
     $('pOut').innerHTML = ''; pricing = true; syncPriceBtn();
     const seq = ++priceSeq;
-    run('getAirbnbPrice', room, ci, co, pGuests).then(r => {
+    run('getAirbnbPrice', room, ci, co, pGuests, true).then(r => {
       if (seq !== priceSeq) return;   // se han cambiado los datos mientras se consultaba
+      if (r.min) {   // Airbnb no vende tan pocas noches, pero por fuera sí se puede
+        const x = r.est;
+        $('pOut').innerHTML = x ? `<div class="led"><div><span>Airbnb, ${nightsTxt(x.fromNights)} (${pretty(x.from)} → ${pretty(x.to)})</span><span>${eur(x.fromTotal)}</span></div>` +
+          `<div><span>La parte de ${nightsTxt(x.nights)}</span><span>${eur(x.airbnbTotal)}</span></div>` +
+          `<div class="tot"><span>Precio directo orientativo</span><span>${eur(x.direct)}</span></div>` +
+          `<div class="msg"><span>${minTxt(r)} Tú puedes reservarla igual.</span></div></div>`
+          : `<div class="msg" style="margin-top:6px">${minTxt(r)} Tú puedes reservarla igual: pon el precio a mano.</div>`;
+        if (x) $('bPrice').value = autoPrice = String(x.direct);
+        return;
+      }
       if (r.unavailable) return no('Airbnb: ' + r.unavailable);
       $('pOut').innerHTML = `<div class="led"><div><span>Total en Airbnb</span><span>${r.airbnbOriginal ? `<s>${eur(r.airbnbOriginal)}</s>` : ''}${eur(r.airbnbTotal)}</span></div>` +
         (r.details || []).map(d => `<div class="msg"><span>${esc(d[0])}</span><span>${esc(d[1])}</span></div>`).join('') +
@@ -1447,9 +1458,9 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       } else if (a.tipo === 'tarea') {
         run('addTask', a.titulo, a.notas || '', a.fecha || '').then(() => { out.innerHTML = '<b style="color:var(--ok)">Tarea añadida</b>'; markDone(el, out.innerHTML); }).catch(err);
       } else if (a.tipo === 'precio') {
-        run('getAirbnbPrice', a.habitacion, a.llegada, a.salida, a.huespedes || 1).then(r => {
+        run('getAirbnbPrice', a.habitacion, a.llegada, a.salida, a.huespedes || 1, true).then(r => {
           btn.disabled = false;
-          out.innerHTML = r.unavailable ? `<span style="color:var(--bad)">Airbnb: ${esc(r.unavailable)}</span>` :
+          out.innerHTML = r.min ? (r.est ? `Precio directo orientativo: <b style="font-size:17px">${eur(r.est.direct)}</b> (${nightsTxt(r.est.nights)}). ` : '') + minTxt(r) + ' Tú puedes reservarla igual' + (r.est ? '.' : ': pon el precio a mano.') : r.unavailable ? `<span style="color:var(--bad)">Airbnb: ${esc(r.unavailable)}</span>` :
             `Precio directo: <b style="font-size:17px">${eur(r.direct)}</b> (${r.nights} noches · Airbnb ${eur(r.airbnbTotal)})`;
         }).catch(err);
       } else if (a.tipo === 'renombrar') {
