@@ -652,6 +652,10 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     $('stale').hidden = !stale; $('stale').firstElementChild.textContent = 'Sin actualizar. Datos ' + old + '.';
   }
 
+  let whoAsk = false;   // app.albushouselp.com/#persona abre la reserva que espera respuesta
+  function openWho() {
+    whoAsk = false; run('getData', add(todayIso(), -7), add(todayIso(), 400)).then(r => { const w = r.events.filter(x => x.quien && !x.quien.r).sort((a, b) => a.start < b.start ? -1 : 1)[0] || r.events.filter(x => x.quien && x.quien.e === 'CHAT')[0]; if (w) openSheet(w); else toast('No hay ninguna persona por comprobar.'); }).catch(e => { if (!pinError(e)) toast(errTxt(e)); });
+  }
   function load() {
     if (!PIN) return showLock('');   // nunca se pregunta al servidor sin PIN (los fallos bloquean a todos)
     rollDay(); busy(1);
@@ -888,6 +892,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       (e.stay ? stayForm(e.stay) : '') + `<div id="shChat"></div>` +
       (bk && /^(Bentagache|Raymond)\b/.test(e.room || '') ? act('doorLnk', 'key', 'Copiar enlace de puertas para el huésped') + '<div class="under msg" id="doorMsg"></div>' : '') +
       (own && e.end >= todayIso() ? act('regLnk', 'link', 'Copiar enlace de registro') + '<div class="under" id="regBox" hidden><div id="regPay"></div><div class="msg" id="regMsg"></div></div>' : '') +
+      (own && e.quien && (e.quien.r !== 'si' || e.quien.e === 'CHAT') ? '<div class="under" id="quien"></div>' : '') +
       (own ? act('regSee', 'eye', 'Ver registro') + '<div class="under msg" id="seeMsg"></div>' : '') +
       (url ? `<a class="do" href="${esc(url)}" target="_blank" rel="noopener">${ic('out')}<span>Abrir en ${/booking\./i.test(url) ? 'Booking' : /airbnb\./i.test(url) ? 'Airbnb' : 'la plataforma'}</span></a>` : '') +
       (tab !== 'cal' || $('find').classList.contains('open') ? act('goCal', 'cal', 'Ver en el calendario') : '') +
@@ -923,6 +928,14 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       $('regPay').innerHTML = '¿Cómo paga el huésped?<div class="pays">' + [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['bizum', 'Bizum'], ['tarjeta', 'Tarjeta'], ['llegada', 'Al llegar'], ['otro', 'Otro']].map(([k, n]) => `<button class="btn" data-pay="${k}">${n}</button>`).join('') + '</div>';
       $('regPay').querySelectorAll('[data-pay]').forEach(b => b.onclick = () => regCopy(b.dataset.pay, b.textContent.toLowerCase()));
     };
+    // se ha registrado otra persona: Erik dice si es correcto (Registro.gs, regAnswer). Sin respuesta, el parte no sale
+    const askWho = msg => {
+      const q = e.quien, no = q.r === 'no', chat = q.e === 'CHAT' && !no;
+      $('quien').innerHTML = `<b>${no ? 'Has dicho que la persona registrada está mal' : 'Se ha registrado otra persona'}</b><p style="margin:4px 0 10px">${no ? 'El parte no se enviará a SES.' : q.r === 'si' ? 'Marcado como correcto.' : chat ? 'La conversación la menciona. El parte se enviará solo.' : 'El nombre no es el de la reserva. Míralo en «Ver registro», aquí abajo. Hasta que respondas, el parte no se envía a SES.'}</p><div class="pr">${q.r === 'si' ? '' : '<button class="btn pri" id="whoYes">Es correcto</button>'}${no ? '' : '<button class="btn" id="whoNo">Está mal</button>'}</div><div class="msg" role="status">${esc(msg || '')}</div>`;
+      const say = ok => { $('quien').querySelectorAll('button').forEach(b => b.disabled = true); run('regAnswer', e.id, q.k, ok).then(r => { q.r = r; if (sheetEv === e) askWho('Guardado'); }).catch(err => { if (!pinError(err) && sheetEv === e) askWho(errTxt(err)); }); };
+      if ($('whoYes')) $('whoYes').onclick = () => say(true); if ($('whoNo')) $('whoNo').onclick = () => say(false);
+    };
+    if ($('quien')) askWho();
     // los datos se abren en otra página, con la contraseña de Erik (registro/ver). Un segundo toque, porque el móvil bloquea las ventanas que se abren solas
     if ($('regSee')) $('regSee').onclick = () => {
       const out = $('seeMsg'); out.textContent = 'Preparando…';
@@ -1936,7 +1949,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   }
   $('pinForm').onsubmit = e => { e.preventDefault(); tryPin(); };
 
-  if (PIN) { restoreCal(); load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} const xls = location.hash === '#registros'; if (xls) { t0 = 'util'; history.replaceState(null, '', location.pathname + location.search); } if (/^(day|msg|util|door|ai)$/.test(t0)) showTab(t0); if (xls) openReg(); } else showLock('');   // app.albushouselp.com/#registros abre los registros
+  if (PIN) { restoreCal(); load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} const xls = location.hash === '#registros'; whoAsk = location.hash === '#persona'; if (whoAsk) history.replaceState(null, '', location.pathname + location.search); if (xls) { t0 = 'util'; history.replaceState(null, '', location.pathname + location.search); } if (/^(day|msg|util|door|ai)$/.test(t0)) showTab(t0); if (xls) openReg(); if (whoAsk) openWho(); } else showLock('');   // app.albushouselp.com/#registros abre los registros
 })();
 </script>
 </body>
