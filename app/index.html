@@ -1931,7 +1931,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   }
   $('pinForm').onsubmit = e => { e.preventDefault(); tryPin(); };
 
-  if (PIN) { restoreCal(); load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} if (/^(day|msg|util|door|ai)$/.test(t0)) showTab(t0); } else showLock('');
+  if (PIN) { restoreCal(); load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} const xls = location.hash === '#registros'; if (xls) { t0 = 'day'; history.replaceState(null, '', location.pathname + location.search); } if (/^(day|msg|util|door|ai)$/.test(t0)) showTab(t0); if (xls) run('regYear').then(r => location.replace(r.url)).catch(err => { if (!pinError(err)) { $('yearMsg').textContent = errTxt(err); $('dYear').scrollIntoView({ block: 'center' }); } }); } else showLock('');   // app.albushouselp.com/#registros abre el Excel de huéspedes
 })();
 </script>
 </body>
