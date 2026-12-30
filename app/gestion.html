@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#23573A">
-<title>AHLP · Limpieza</title>
+<title>AHLP</title>
 <link rel="manifest" href="manifest.webmanifest?v=5"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="equipo.css">
 <style>
 /* pantallas una al lado de otra (.pn), cada una con su propio desplazamiento; #rl las mueve. Los colores de los pisos (t-…) son los de equipo.css */
@@ -15,27 +15,34 @@
 @media (pointer: coarse) { .mv .pn { scrollbar-width: none; } .mv .pn::-webkit-scrollbar { display: none; } }   /* sin barra mientras se mueve */
 .tabs button { transition: background-color .3s, color .3s; } .tabs.col { padding: 0; gap: 0; } .tabs.col button { flex: 1 1 auto; min-height: 50px; padding: 0 6px; border-radius: 0; background: var(--tile); color: var(--brand-d); } .tabs.col button[aria-pressed=true], .own .tabs.col button[aria-pressed=true] { background: var(--brand); color: var(--on, #fff); box-shadow: none; }
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) { .own nav { position: fixed; } .own .tabs { width: 100%; } }
+.ask { padding: 14px; margin-top: 12px; border: 1px solid var(--line2); border-radius: 8px; } .ask.q { border-color: transparent; background: var(--warn-bg); } .ask b, .ask span { display: block; } .ask span { color: var(--mut); font-size: 15px; } .ask.q span { color: var(--warn); } .ask .seg { margin-top: 10px; background: #fff; }
+.h.lim { grid-template-columns: 1fr auto; } .h.lim span { font-weight: 400; color: var(--mut); font-size: 15px; } .h.lim:active { background: none; }
+.r > .qty { flex: none; margin: 0; font: 600 21px Poppins, sans-serif; color: var(--ink); white-space: nowrap; }
 </style>
 </head>
 <body class="own">
-<header><div class="hd"><h1 id="ttl">Limpieza</h1><button class="sw" id="back"><svg class="ic" viewBox="0 0 24 24"><path d="M3 20.500h18M6 20.500V3.500h12v17M14.500 12h.01"/></svg>Atrás</button></div><div class="tabs" id="tabs"></div></header>
+<header><div class="hd"><h1 id="ttl"></h1><button class="sw" id="back"><svg class="ic" viewBox="0 0 24 24"><path d="M3 20.500h18M6 20.500V3.500h12v17M14.500 12h.01"/></svg>Atrás</button></div><div class="tabs" id="tabs"></div></header>
 <div class="off" id="off" role="status" hidden></div>
 <main id="m"><p class="wait">Cargando…</p></main><div id="pgr" hidden><div id="rl"></div></div>
-<nav id="nav"><div class="word">Limpieza</div><button data-v="buy"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h2.500l2 11h10.500l2-8H6.500M9.500 19.500h.01M16.500 19.500h.01"/></svg>Compra<i id="nb" hidden></i></button><button data-v="arm"><svg class="ic" viewBox="0 0 24 24"><path d="M4 3.500h16v17H4zM4 12h16M10 8h4M10 16h4"/></svg>Almacén</button><button data-v="hor"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0M12 7.500V12l3 2"/></svg>Horas</button></nav>
+<nav id="nav"><div class="word" id="word"></div><button data-v="buy"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h2.500l2 11h10.500l2-8H6.500M9.500 19.500h.01M16.500 19.500h.01"/></svg>Compra<i id="nb" hidden></i></button><button data-v="arm"><svg class="ic" viewBox="0 0 24 24"><path d="M4 3.500h16v17H4zM4 12h16M10 8h4M10 16h4"/></svg>Almacén</button><button data-v="hor" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0M12 7.500V12l3 2"/></svg>Horas</button><button data-v="gas" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M3.500 7.800 12 3.500l8.500 4.300v8.600L12 20.700l-8.500-4.300zM3.500 7.800 12 12.100l8.500-4.300M12 12.100v8.600"/></svg>Stock gastado</button></nav>
 <div id="scrim" hidden></div><section id="sheet" role="dialog" aria-modal="true" aria-label="Horas" hidden></section>
 <div id="toast" role="status" hidden></div>
 <script src="productos.js"></script><script src="equipo.js"></script>
 <script>
 {
-const PIN = store.get('albusPin') || '', KEY = 'gestion1', home = () => location.replace('./');
-let S = null, view = ['buy', 'arm', 'hor'].includes(store.get(KEY + '_v')) ? store.get(KEY + '_v') : 'buy', by = 'all', piso = '', per = '', month = '', E = null, stamp = 0, open = 0;
+// Una página, dos cuadrados de Utilities: Stock (gestion.html: Compra y Almacén) y Cuentas (gestion.html#cuentas: Horas y Stock gastado)
+const CU = location.hash === '#cuentas', VIEWS = CU ? ['hor', 'gas'] : ['buy', 'arm'], NAME = CU ? 'Cuentas' : 'Stock';
+document.title = 'AHLP · ' + NAME; $('ttl').textContent = $('word').textContent = NAME; $('sheet').setAttribute('aria-label', 'Horas');
+$('nav').querySelectorAll('button').forEach(b => { b.hidden = !VIEWS.includes(b.dataset.v); });
+const PIN = store.get('albusPin') || '', KEY = CU ? 'cuentas1' : 'gestion1', home = () => location.replace('./');
+let S = null, view = VIEWS.includes(store.get(KEY + '_v')) ? store.get(KEY + '_v') : VIEWS[0], by = 'all', piso = '', per = '', month = '', E = null, stamp = 0, open = 0;
 let cart = []; try { S = JSON.parse(store.get(KEY) || 'null'); cart = JSON.parse(store.get(KEY + '_c') || '[]'); } catch (e) { S = null; }
 const P = n => S.pisos.find(p => p.name === n), who = id => S.team.find(t => t.id === id), label = t => t.name + ' · ' + t.pisos.join(' y ');
 const COLOR = { Sevilla: 't-sev', Raymond: 't-ray', Bentagache: 't-ben', Sol: 't-sol' };   // los mismos que en la web de ellas
 const FACE = { santa: '👱🏻‍♀️', isleta: '👩🏻' };
 async function load() {
   const at = ++stamp;
-  try { const r = await call('getEquipo', PIN, month); if (at !== stamp || open || Object.keys(wait).length) return; S = r; month = r.month; if (month === r.today.slice(0, 7)) store.set(KEY, JSON.stringify(S)); $('off').hidden = true; draw(); }
+  try { const r = await call(CU ? 'getCuentas' : 'getEquipo', PIN, month); if (at !== stamp || open || Object.keys(wait).length) return; S = r; month = r.month; if (month === r.today.slice(0, 7)) store.set(KEY, JSON.stringify(S)); $('off').hidden = true; draw(); }
   catch (e) { if (e.server && /^PIN/.test(e.message)) return home(); if (at !== stamp) return; if (S) { $('off').textContent = 'Sin conexión. Puede que lo que ves no esté al día.'; $('off').hidden = false; } else $('m').innerHTML = `<p class="wait">${esc(e.message)}</p><button class="btn wide" id="again">Probar otra vez</button>`; }
 }
 /** Cambio nuestro: se ve ya; si el servidor no lo guarda, se dice y se vuelve a lo que hay. */
@@ -46,9 +53,11 @@ function buying() { const o = {}; S.pisos.forEach(p => p.items.filter(low).forEa
 let railKey = '', html = [], pos = 0, late = false;   // pos: pantalla que se ve
 function draw() {
   if (!S) return; if (busy) { late = true; return; }   // nada se redibuja mientras se mueve
-  if (!P(piso)) piso = S.pisos[0].name; if (!who(per)) per = S.team[0].id; const list = buying(); cart = cart.filter(c => list.some(x => x.i.id + x.n === c)); store.set(KEY + '_c', JSON.stringify(cart));
+  const list = CU ? [] : buying();
+  if (CU) { if (per !== 'denise' && !who(per)) per = S.team[0].id; }
+  else { if (!P(piso)) piso = S.pisos[0].name; cart = cart.filter(c => list.some(x => x.i.id + x.n === c)); store.set(KEY + '_c', JSON.stringify(cart)); }
   $('nav').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-current', b.dataset.v === view ? 'page' : 'false'); });
-  $('nb').hidden = !list.length; $('nb').textContent = list.length; $('ttl').textContent = { buy: 'Compra', arm: 'Almacén', hor: 'Horas' }[view];
+  $('nb').hidden = !list.length; $('nb').textContent = list.length; $('ttl').textContent = { buy: 'Compra', arm: 'Almacén', hor: 'Horas', gas: 'Stock gastado' }[view];
   const l = subs(), i = Math.max(0, l.findIndex(t => t[0] === sub())), key = view + l.map(t => t[0]).join('|');
   if (key !== railKey) {
     railKey = key; html = []; pos = i; $('m').hidden = true; $('pgr').hidden = false; $('tabs').className = 'tabs' + (view === 'arm' ? ' col' : '');
@@ -56,11 +65,11 @@ function draw() {
     $('rl').innerHTML = l.map(t => `<section class="pn ${COLOR[t[0]] || ''}" aria-label="${esc(t[2] || t[1])}"><div class="in-pn"></div></section>`).join('');
     $('rl').style.transition = 'none'; $('rl').style.transform = at(0); mark(pos); rest();
   }
-  l.forEach((t, n) => { const h = view === 'buy' ? buy(list, t[0]) : view === 'arm' ? arm(t[0]) : hor(t[0]); if (h !== html[n]) { html[n] = h; $('rl').children[n].firstChild.innerHTML = h; } });
+  l.forEach((t, n) => { const h = view === 'buy' ? buy(list, t[0]) : view === 'arm' ? arm(t[0]) : view === 'gas' ? gas(t[0]) : t[0] === 'denise' ? den() : hor(t[0]); if (h !== html[n]) { html[n] = h; $('rl').children[n].firstChild.innerHTML = h; } });
 }
 // subapartados de cada apartado: [clave, texto, texto para el lector de pantalla]
-const subs = () => view === 'buy' ? [['all', 'Todo junto'], ['piso', 'Por piso']] : view === 'arm' ? S.pisos.map(p => [p.name, p.name]) : S.team.map(t => [t.id, t.name + ' ' + (FACE[t.id] || ''), label(t)]);
-const sub = () => view === 'buy' ? by : view === 'arm' ? piso : per, setSub = v => { if (view === 'buy') by = v; else if (view === 'arm') piso = v; else per = v; };
+const subs = () => view === 'buy' || view === 'gas' ? [['all', 'Todo junto'], ['piso', 'Por piso']] : view === 'arm' ? S.pisos.map(p => [p.name, p.name]) : S.team.map(t => [t.id, t.name + ' ' + (FACE[t.id] || ''), label(t)]).concat([['denise', 'Denise', 'Denise · Morote y Albareda']]);
+const sub = () => view === 'buy' || view === 'gas' ? by : view === 'arm' ? piso : per, setSub = v => { if (view === 'buy' || view === 'gas') by = v; else if (view === 'arm') piso = v; else per = v; };
 function buy(list, by) {
   const un = S.pisos.map(p => [p.name, p.items.filter(i => i.n === null).length]).filter(x => x[1]);
   const tail = un.length ? '<h2>Sin contar</h2>' + un.map(([p, n]) => `<button class="h" data-count="${esc(p)}"><b>${esc(p)}</b><span>${n} ${n === 1 ? 'producto' : 'productos'}</span></button>`).join('') : '';
@@ -74,8 +83,33 @@ function arm(piso) {
   return groups(p.items).map(([g, l]) => `<h2>${esc(g)}</h2><ul>` + l.map(i => `<li class="r s">${pic(i.id)}<div><b>${esc(i.t)}</b><span>${i.n === null ? 'Sin contar' : 'Reserva: ' + units(i.want, i.u)}</span>${low(i) ? '<em>Para comprar</em>' : ''}</div><div class="st"><button data-n="-1" data-p="${esc(piso)}" data-id="${i.id}" aria-label="Quitar 1: ${esc(i.t)}">−</button><output>${i.n === null ? '?' : i.n}</output><button data-n="1" data-p="${esc(piso)}" data-id="${i.id}" aria-label="Añadir 1: ${esc(i.t)}">+</button></div></li>`).join('') + '</ul>').join('') +
     '<h2>Últimos cambios</h2>' + (p.log.length ? p.log.slice(0, 20).map(l => { const i = p.items.find(x => x.id === l.p) || { t: l.p }; return `<div class="h"><time style="width:104px">${new Date(l.t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Atlantic/Canary' })}</time><b>${W[l.a] || ''}: ${esc(i.t)}${l.a === 'c' ? '' : ' (' + l.n + ')'}</b><span style="font-weight:400;color:var(--mut)">${esc(l.w === 'nos' ? 'Nosotros' : (who(l.w) || {}).name || '')}</span></div>`; }).join('') : '<p class="no">Todavía no hay cambios.</p>');
 }
+const monHtml = () => `<div class="mon"><button data-mon="-1" aria-label="Mes anterior">${ico('M15 5l-7 7 7 7')}</button><b>${monTxt(S.month)}</b><button data-mon="1" aria-label="Mes siguiente"${S.month >= S.today.slice(0, 7) ? ' disabled' : ''}>${ico('M9 5l7 7-7 7')}</button></div>`;
+const LOAD = '<p class="wait">Cargando…</p>';
+// Denise: una limpieza por cada salida de Morote y Albareda. Unas fechas bloqueadas pueden ser una reserva por fuera: se pregunta
+const dm = d => new Date(d + 'T12:00:00Z').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const cleans = () => S.salidas.filter(x => (!x.block || x.was === 'r') && x.end <= S.today), times = n => n + (n === 1 ? ' limpieza' : ' limpiezas');
+function den() {
+  if (!S.salidas) return monHtml() + LOAD;
+  const l = cleans().reverse(), next = S.salidas.filter(x => !x.block && x.end > S.today), blk = S.salidas.filter(x => x.block && x.end <= S.today), ask = blk.filter(x => !x.was);
+  const card = x => `<div class="ask${x.was ? '' : ' q'}"><b>${esc(x.room)}: ${dm(x.start)} – ${dm(x.end)}</b><span>${x.was ? 'Fechas bloqueadas' : '¿Era una reserva o un bloqueo?'}</span><div class="seg">${[['r', 'Reserva'], ['b', 'Bloqueo']].map(([v, t]) => `<button data-blk="${v}" data-room="${esc(x.room)}" data-end="${x.end}" aria-pressed="${x.was === v}">${t}</button>`).join('')}</div></div>`;
+  const row = x => `<div class="h hr lim"><time>${dayTxt(x.end)}</time><b>${esc(x.room)}</b></div>`;
+  return monHtml() + `<div class="sum"><h2>Morote y Albareda</h2><strong>${times(l.length)}</strong></div><div class="split">${S.estudios.map(r => `<span>${esc(r)} <b>${l.filter(x => x.room === r).length}</b></span>`).join('')}${ask.length ? `<span>Por aclarar <b>${ask.length}</b></span>` : ''}</div>` +
+    (S.month === '2026-12' ? '<p class="no" style="padding:0 0 6px">El calendario empieza el 10 de diciembre: las salidas de antes no están.</p>' : '') +
+    ask.map(card).join('') + (ask.length ? '<h2>Limpiezas</h2>' : '') + (l.length ? l.map(row).join('') : '<p class="no">Sin limpiezas este mes.</p>') +
+    (l.length ? '<div class="row"><button class="btn" id="dsum">Copiar resumen</button></div>' : '') +
+    (next.length ? '<h2>Próximas salidas</h2><p class="no" style="padding:0 0 6px">Todavía no se cuentan.</p>' + next.map(row).join('') : '') +
+    (blk.length > ask.length ? '<h2>Fechas bloqueadas</h2>' + blk.filter(x => x.was).map(card).join('') : '');
+}
+function gas(by) {
+  if (!S.gastado) return monHtml() + LOAD;
+  const item = (i, n, small) => `<li class="r s">${pic(i.id)}<div><b>${esc(i.t)}</b>${small ? `<span>${small}</span>` : ''}</div><span class="qty">${esc(units(n, i.u))}</span></li>`, all = i => i.at.reduce((t, a) => t + a[1], 0);
+  const lead = `<p class="lead">Lo que han cogido las limpiadoras del almacén.${S.month === '2026-12' ? ' Se cuenta desde el 28 de diciembre.' : ''}</p>`;
+  if (!S.gastado.length) return monHtml() + lead + '<p class="no">Nada este mes.</p>';
+  if (by === 'all') return monHtml() + lead + '<ul>' + S.gastado.map(i => item(i, all(i), i.at.map(a => esc(a[0]) + ' ' + a[1]).join(', '))).join('') + '</ul>';
+  return monHtml() + lead + S.pisos.map(p => { const l = S.gastado.map(i => [i, (i.at.find(a => a[0] === p) || [])[1]]).filter(x => x[1]); return `<h2>${esc(p)}</h2>` + (l.length ? '<ul>' + l.map(([i, n]) => item(i, n)).join('') + '</ul>' : '<p class="no">Nada este mes.</p>'); }).join('');
+}
 function hor(per) {
-  return `<div class="mon"><button data-mon="-1" aria-label="Mes anterior">${ico('M15 5l-7 7 7 7')}</button><b>${monTxt(S.month)}</b><button data-mon="1" aria-label="Mes siguiente"${S.month >= S.today.slice(0, 7) ? ' disabled' : ''}>${ico('M9 5l7 7-7 7')}</button></div>` +
+  return monHtml() +
     [who(per)].map(t => { const l = hourList(t.hours); return `<div class="sum"><h2>${esc(t.pisos.join(' y '))}</h2><strong>${hm(total(l))}</strong></div>` + (l.length ? `<div class="split">${byPiso(l).map(x => `<span>${esc(x[0])} <b>${hm(x[1])}</b></span>`).join('')}</div>` + l.map(x => `<button class="h hr" data-ed="${t.id}|${x.d}|${esc(x.p)}"><time>${dayTxt(x.d)}</time><b>${esc(x.p)}</b><span>${hm(x.m)}</span>${ico(PEN)}</button>`).join('') : '<p class="no">Sin horas apuntadas este mes.</p>') +
       `<div class="row"><button class="btn" data-add="${t.id}">Añadir horas</button>${l.length ? `<button class="btn" data-sum="${t.id}">Copiar resumen</button>` : ''}</div>`; }).join('') +
     `<h2>Su enlace</h2><div class="r"><div><span>Es personal y solo enseña sus pisos.</span></div><button class="btn" data-link="${per}">Copiar enlace</button></div>`;
@@ -105,7 +139,9 @@ document.addEventListener('click', e => {
   if (D.fill) { const p = D.p, i = P(p).items.find(x => x.id === D.fill), was = i.n; fill(p, [D.fill]); return toast(`Repuesto en ${p}: ${i.t}`, 'Deshacer', () => { P(p).items.find(x => x.id === D.fill).n = was; draw(); send('eqSet', p, { [D.fill]: was }); }); }
   if (D.fillall) { const p = D.fillall, l = P(p).items.filter(low), was = Object.fromEntries(l.map(i => [i.id, i.n])); fill(p, l.map(i => i.id)); return toast(`Todo repuesto en ${p}`, 'Deshacer', () => { P(p).items.forEach(i => { if (i.id in was) i.n = was[i.id]; }); draw(); send('eqSet', p, was); }); }
   if (D.n) { const piso = D.p, i = P(piso).items.find(x => x.id === D.id); i.n = Math.max(0, Math.min(99, (i.n || 0) + Number(D.n))); (wait[piso] = wait[piso] || {})[i.id] = i.n; stamp++; draw(); sendCounts(); const n = document.querySelector(`[data-p="${piso}"][data-id="${D.id}"][data-n="${D.n}"]`); return n && n.focus({ preventScroll: true }); }
-  if (D.mon) { month = addMon(S.month, Number(D.mon)); S.month = month; S.team.forEach(t => t.hours = {}); draw(); return load(); }
+  if (D.mon) { month = addMon(S.month, Number(D.mon)); S.month = month; S.team.forEach(t => t.hours = {}); S.salidas = S.gastado = null; draw(); return load(); }
+  if (D.blk) { const x = S.salidas.find(x => x.block && x.room === D.room && x.end === D.end); if (!x) return; x.was = x.was === D.blk ? '' : D.blk; draw(); return send('eqBlock', x.room, x.end, x.was); }
+  if (b.id === 'dsum') { const l = cleans(); return copy(`Denise, ${monTxt(S.month).toLowerCase()}: ${times(l.length)}\n` + S.estudios.map(r => `${r}: ${l.filter(x => x.room === r).length}`).join('\n') + '\n\n' + l.map(x => `${dayTxt(x.end)} · ${x.room}`).join('\n'), 'Resumen copiado'); }
   if (D.ed) { const [id, d, p] = D.ed.split('|'), m = who(id).hours[d + '|' + p]; E = { id, d, p, m, was: m }; return sheet(); }
   if (D.add) { const t = who(D.add); E = { id: t.id, d: S.month === S.today.slice(0, 7) ? S.today : S.month + '-01', p: t.pisos[0], m: 0, was: 0 }; return sheet(); }
   if (D.sum) { const t = who(D.sum), l = hourList(t.hours); return copy(`${t.name}, ${monTxt(S.month).toLowerCase()}: ${hm(total(l))}\n` + byPiso(l).map(x => `${x[0]}: ${hm(x[1])}`).join('\n') + '\n\n' + l.slice().reverse().map(x => `${dayTxt(x.d)} · ${x.p}: ${hm(x.m)}`).join('\n'), 'Resumen copiado'); }
@@ -152,6 +188,7 @@ function go(i) { if (i < 0) return; if (i === pos && !busy) return $('rl').child
   el.addEventListener('pointerup', e => end(e, true)); el.addEventListener('pointercancel', e => end(e, false));
 }
 
+addEventListener('hashchange', () => location.reload());
 if (!PIN) home(); else { if (S) { S.month = S.month || S.today.slice(0, 7); draw(); } load(); }
 }
 </script>

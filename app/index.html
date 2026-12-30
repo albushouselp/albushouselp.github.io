@@ -209,7 +209,8 @@
   .prop + .prop .band { border-top: 1px solid var(--line2); }
   .band b { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 10px 0 0; font-size: 14px; font-weight: 700; }
   .band b::before { content: ''; width: 5px; align-self: stretch; background: var(--c); margin-right: 3px; }
-  .row { display: flex; height: var(--row); border-bottom: 1px solid var(--line); }
+  .nm { position: absolute; left: 0; top: 0; bottom: 0; z-index: 3; pointer-events: none; } .nm > * { position: sticky; left: 0; height: 100%; pointer-events: auto; } .nm > .corner { background: var(--bg); } .nm + * { margin-left: var(--side); }   /* móvil: nombres fijos solo hacia atrás */
+  .row { position: relative; display: flex; height: var(--row); border-bottom: 1px solid var(--line); }
   .room { width: var(--side); flex: none; display: flex; align-items: center; padding: 0 4px 0 12px; border-right: 1px solid var(--line); background: var(--bg); font-size: 13.5px; font-weight: 500; font-stretch: 86%; white-space: nowrap; }
   .lane { position: relative; flex: none; overflow: clip; isolation: isolate;
     background: linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / var(--day) 100%, linear-gradient(90deg, var(--soft) calc(var(--day) * 2), transparent 0) var(--sat) 0 / calc(var(--day) * 7) 100%; }
@@ -218,7 +219,7 @@
   .bar::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 99px; background: var(--c); }
   
   .bar.cutl { padding-left: 32px; } .bar.block, .bar.gone { padding-left: 14px; }
-  .bar .bi { position: sticky; left: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+  .bar .bi { position: sticky; left: calc(var(--nm, 0px) + 10px); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
   .bar .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .bar .ch { background: #fff; color: var(--ink); } .bar .ch.airbnb, .bar .ch.booking { padding: 2px; } .bar .ch.direct svg { fill: var(--ink); }
   .bar.tight { padding: 0 4px 0 10px; gap: 0; font-size: 12.5px; font-stretch: 82%; } .bar.tight .t { text-overflow: clip; }
@@ -455,7 +456,8 @@
 <symbol id="i-day" viewBox="0 0 24 24"><path d="M12 3v6M5.6 10.6l1.4 1.4M3 18h2M19 18h2M18.4 10.6 17 12M21 21.5H3M9 6l3-3 3 3M16 18a4 4 0 0 0-8 0"/></symbol>
 <symbol id="i-msg" viewBox="0 0 24 24"><path d="M20 15.5a2.5 2.5 0 0 1-2.5 2.5H8l-4.5 3.5V6A2.5 2.5 0 0 1 6 3.5h11.5A2.5 2.5 0 0 1 20 6z"/></symbol>
 <symbol id="i-util" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></symbol>
-<symbol id="i-mop" viewBox="0 0 24 24"><path d="M12 2.5v9M8.5 11.5h7l1.5 3.5H7zM7 15l-1.5 6M10.3 15l-.6 6M13.7 15l.6 6M17 15l1.5 6"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M3.500 7.800 12 3.500l8.500 4.300v8.600L12 20.700l-8.500-4.300zM3.500 7.800 12 12.100l8.500-4.300M12 12.100v8.600M7.700 5.700l8.500 4.300v3.600"/></symbol>
+<symbol id="i-cue" viewBox="0 0 24 24"><path d="M5.500 3h13v18l-2.200-1.500-2.100 1.500-2.200-1.500L9.800 21l-2.100-1.500L5.500 21zM9 8h6M9 11.500h6M9 15h3.500"/></symbol>
 <symbol id="i-reg" viewBox="0 0 24 24"><path d="M8.500 4.500H6A1.500 1.500 0 0 0 4.500 6v14A1.500 1.500 0 0 0 6 21.500h12a1.500 1.500 0 0 0 1.500-1.500V6A1.500 1.500 0 0 0 18 4.500h-2.500M10 2.500h4A1.500 1.500 0 0 1 15.500 4v1A1.500 1.500 0 0 1 14 6.500h-4A1.500 1.500 0 0 1 8.500 5V4A1.500 1.500 0 0 1 10 2.500zM8 11.500l1.300 1.300 2.200-2.600M14 11.500h2.500M8 16.800l1.300 1.300 2.200-2.600M14 16.800h2.500"/></symbol>
 <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M14 9l2.5 2.5"/></symbol>
 <symbol id="i-albus" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5v5M16 17h5"/></symbol>
@@ -513,7 +515,8 @@
 <section class="page" id="pgUtil">
   <header class="top"><h1>Utilities</h1></header>
   <div id="tiles">
-    <a class="tile" id="tClean" href="gestion.html"><svg class="ic"><use href="#i-mop"/></svg><span>Limpieza</span></a>
+    <a class="tile" id="tClean" href="gestion.html"><svg class="ic"><use href="#i-box"/></svg><span>Stock</span></a>
+    <a class="tile" id="tCue" href="gestion.html#cuentas"><svg class="ic"><use href="#i-cue"/></svg><span>Cuentas</span></a>
     <button class="tile" data-go="door"><svg class="ic"><use href="#i-key"/></svg><span>Puertas</span></button>
     <button class="tile" id="tReg"><svg class="ic"><use href="#i-reg"/></svg><span>Registros</span></button>
     <p id="regErr" role="alert"></p>
@@ -611,11 +614,14 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
 
   // En el PC el calendario no tiene botones de fecha: empieza con un mes de pasado a la izquierda y carga más al acercarse a un borde
   let endless = DESK.matches;
-  const back = () => endless ? 33 : 2, span0 = () => back() + 90;
+  // En el móvil también hay días de antes: al abrir se ve como siempre (nombres y, al lado, anteayer) y, al deslizar hacia atrás, los nombres se quedan fijos mientras pasan los días.
+  // anchor: el día que va justo al lado de los nombres; hacia delante, los nombres se van con él (.nm). want: días que se ven hacia delante (el selector)
+  const back = () => 33, span0 = () => back() + 90;
+  let anchor = add(todayIso(), -2), want = 92;
   let pos = { d: add(todayIso(), -2), f: 0 }, moreFail = 0;   // pos (PC): primer día a la vista y qué parte de él ya ha pasado
   let start = add(todayIso(), -back()), span = span0(), data = null;
   let loadSeq = 0, loadedAt = 0, curDay = todayIso(), shown = null;   // shown: periodo que se ve ahora mismo
-  let W_ = 38, toLeft = false, pick = null, flashId = '';              // W_: ancho de un día
+  let W_ = 38, pick = null, flashId = '';              // W_: ancho de un día
 
   // llamada al servidor como promesa
   function run(fn, ...args) {
@@ -633,7 +639,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   function rollDay() {
     const t = todayIso(); if (t === curDay) return;
     if (start === add(curDay, -back())) start = add(t, -back());
-    if (endless && pos.d === add(curDay, -2)) pos = { d: add(t, -2), f: pos.f };
+    if (pos.d === add(curDay, -2)) pos = { d: add(t, -2), f: pos.f }; if (anchor === add(curDay, -2)) { anchor = add(t, -2); if (!endless) span = diff(start, add(anchor, want)); }
     if (dayIso === add(curDay, 1)) dayIso = add(t, 1);
     curDay = t;
   }
@@ -663,13 +669,16 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const from = add(start, -1), to = add(start, span + 15);   // 2 semanas de más: la copia guardada sigue sirviendo días después
     if (!data) $('grid').innerHTML = SK + SK;
     run('getData', from, to).then(res => {
-      busy(-1); if (seq !== loadSeq) return;   // ya se ha pedido otro periodo: esta respuesta llega tarde
-      res.from = from; res.to = to; data = res; loadedAt = Date.now(); if (home) saveCal();
-      render(); setStatus(false); if (tab === 'day') loadDay(); if (tab === 'pri') showFree();
+      busy(-1);
+      calm(() => {
+        if (seq !== loadSeq) return;   // ya se ha pedido otro periodo: esta respuesta llega tarde
+        res.from = from; res.to = to; data = res; loadedAt = Date.now(); if (home) saveCal();
+        render(); setStatus(false); if (tab === 'day') loadDay(); if (tab === 'pri') showFree();
+      });
     }, e => {
       busy(-1); if (seq !== loadSeq || pinError(e)) return;
       if (!data || !shown) { $('grid').innerHTML = `<div class="err">${esc(errTxt(e))}<br><button class="btn" id="again" style="margin-top:12px">Reintentar</button></div>`; $('again').onclick = load; return; }
-      if (!covers()) { moreFail = Date.now(); start = shown.start; span = shown.span; toLeft = false; render(); toast(errTxt(e)); }   // se queda en el periodo que sí tiene datos
+      if (!covers()) { moreFail = Date.now(); start = shown.start; span = shown.span; anchor = shown.anchor; want = shown.want; render(); toast(errTxt(e)); }   // se queda en el periodo que sí tiene datos
       setStatus(true);
     });
   }
@@ -678,9 +687,9 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   const px = v => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(v));
   function render() {
     if (!covers()) return;
-    shown = { start, span };
+    shown = { start, span, anchor, want };
     const side = px('--side'), today = todayIso(), end = add(start, span);
-    const W = W_ = Math.max(px('--day'), ($('wrap').clientWidth - side) / span);   // con 2 semanas en una pantalla ancha, los días se reparten el ancho
+    const W = W_ = Math.max(px('--day'), ($('wrap').clientWidth - side) / (endless ? span : want));   // con 2 semanas en una pantalla ancha, los días se reparten el ancho
     const days = Array.from({ length: span }, (_, i) => add(start, i));
 
     // filas: las habitaciones configuradas y, después, cualquier otra que aparezca en los eventos
@@ -691,9 +700,10 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
 
     const months = [];
     if (endless) days.forEach(d => { const m = d.slice(0, 7), l = months[months.length - 1]; if (l && l.m === m) l.n++; else months.push({ m, n: 1 }); });
-    let h = '<div class="hrow"><div class="corner">' + (endless ? `<div class="cbtns"><button class="ib new" data-c="new" aria-label="Crear reserva" title="Crear reserva">${ic('plus')}</button><button class="ib" data-c="find" aria-label="Buscar" title="Buscar">${ic('find')}</button>` +
+    const lead = Math.max(0, diff(start, anchor)), nm = x => endless ? x : `<div class="nm" style="width:${side + lead * W}px">${x}</div>`;   // al salir de esta caja, los nombres dejan de estar fijos
+    let h = '<div class="hrow">' + nm('<div class="corner">' + (endless ? `<div class="cbtns"><button class="ib new" data-c="new" aria-label="Crear reserva" title="Crear reserva">${ic('plus')}</button><button class="ib" data-c="find" aria-label="Buscar" title="Buscar">${ic('find')}</button>` +
       `<button class="ib" data-c="re" aria-label="Actualizar" title="Actualizar (datos de las ${esc(data.updated.slice(11, 16))})">${ic('re')}</button></div>` : '<select id="span" aria-label="Cuánto tiempo se ve">' +
-      [[14, '2 sem'], [31, '1 mes'], [62, '2 mes'], [92, '3 mes'], [183, '6 mes'], [365, '12 mes']].map(([v, l]) => `<option value="${v}"${v === span ? ' selected' : ''}>${l}</option>`).join('') + '</select>') + '<small>Libres</small></div>' +
+      [[14, '2 sem'], [31, '1 mes'], [62, '2 mes'], [92, '3 mes'], [183, '6 mes'], [365, '12 mes']].map(([v, l]) => `<option value="${v}"${v === want ? ' selected' : ''}>${l}</option>`).join('') + '</select>') + '<small>Libres</small></div>') +
       (endless ? '<div class="mos" aria-hidden="true">' + months.map(x => `<div style="width:${x.n * W}px"><span>${MONTHS[+x.m.slice(5) - 1]}${x.m.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + x.m.slice(0, 4)}</span></div>`).join('') + '</div>' : '');
     days.forEach((d, i) => {
       const dt = D(d), wd = dt.getUTCDay(), n = dt.getUTCDate(), free = freeRooms(data, d, add(d, 1)).filter(r => !isFull(r)).length;
@@ -710,7 +720,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       const [c, t] = tone(p.color);
       h += `<div class="prop" style="--c:${c};--t:${t}"><div class="band"><b>${esc(p.name)}</b></div>`;
       p.rooms.forEach(r => {
-        h += `<div class="row"><div class="room">${esc(r === p.name ? 'Estudio' : r)}</div><div class="lane" data-r="${esc(r)}" style="width:${laneW}px">${now}`;
+        h += `<div class="row">${nm(`<div class="room">${esc(r === p.name ? 'Estudio' : r)}</div>`)}<div class="lane" data-r="${esc(r)}" style="width:${laneW}px">${now}`;
         const list = byRoom[r] || [];
         list.forEach(e => {
           if (e.end <= start || e.start >= end) return;
@@ -728,57 +738,85 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     });
     pick = null;
     const g = $('grid'); g.style.setProperty('--day', W + 'px'); g.style.setProperty('--sat', sat * W + 'px'); g.innerHTML = h;
-    if (endless) $('wrap').scrollLeft = (diff(start, pos.d) + pos.f) * W;   // al añadir días por la izquierda, lo que se ve no se mueve
-    else if (toLeft) { toLeft = false; $('wrap').scrollLeft = 0; }
+    $('wrap').scrollLeft = (diff(start, pos.d) + pos.f) * W;   // al añadir días por la izquierda, lo que se ve no se mueve
+    barText();
     if (flashId) flash();
     syncTitle();
   }
   // el título es el mes que se está viendo, también al desplazarse
-  const firstSeen = () => endless ? (pos.f > .7 ? add(pos.d, 1) : pos.d) : add(start, Math.max(0, Math.min(span - 1, Math.floor(($('wrap').scrollLeft - px('--side')) / W_ + .3))));
+  const nmOff = () => endless || !shown ? 0 : Math.max(0, Math.min(px('--side'), $('wrap').scrollLeft - diff(shown.start, shown.anchor) * W_));   // cuánto se han ido ya los nombres
+  const firstSeen = () => endless ? (pos.f > .7 ? add(pos.d, 1) : pos.d) : add(shown.start, Math.max(0, Math.min(shown.span - 1, Math.floor(($('wrap').scrollLeft - nmOff()) / W_ + .3))));
+  /** Los textos de las barras empiezan donde acaban los nombres. */
+  let nmPx = -1;
+  function barText() { if (endless) return; const v = Math.round(px('--side') - nmOff()); if (v !== nmPx) $('grid').style.setProperty('--nm', (nmPx = v) + 'px'); }
   function syncTitle() {
     if (!shown) return;
     const d = D(firstSeen()), t = MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear(), T = t[0].toUpperCase() + t.slice(1);
     if ($('title').textContent !== T) $('title').textContent = T;
   }
   let raf = 0;
-  $('wrap').addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (endless) scrolled(); syncTitle(); }); }, { passive: true });
+  $('wrap').addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; scrolled(); barText(); syncTitle(); }); }, { passive: true });
+  // en el móvil no se redibuja con el dedo puesto ni mientras el calendario aún se mueve
+  let lastMove = 0, finger = false;
+  $('wrap').addEventListener('scroll', () => { lastMove = Date.now(); }, { passive: true });
+  $('wrap').addEventListener('touchstart', () => { finger = true; }, { passive: true });
+  ['touchend', 'touchcancel'].forEach(n => $('wrap').addEventListener(n, () => { finger = false; }, { passive: true }));
+  function calm(f) { if (endless || tab !== 'cal' || (!finger && Date.now() - lastMove > 160)) f(); else setTimeout(() => calm(f), 100); }
   function scrolled() {
     const w = $('wrap'); if (!shown || !w.clientWidth) return;   // con otra pestaña abierta no hay posición que guardar
     const x = w.scrollLeft / W_, i = Math.floor(x + .001); pos = { d: add(shown.start, i), f: Math.max(0, x - i) };
     if (!covers() || Date.now() - moreFail < 10000) return;      // ya se están pidiendo más días, o acaba de fallar
-    const t = todayIso(), near = 30 * W_, end = add(start, span);
+    const t = todayIso(), near = (endless ? 30 : 12) * W_, end = add(start, span);
     if (w.scrollLeft < near && start > add(t, -400)) { start = add(start, -62); span += 62; load(); }
-    else if (w.scrollWidth - w.clientWidth - w.scrollLeft < near && end < add(t, 550)) { span += 62; load(); }
+    else if (endless && w.scrollWidth - w.clientWidth - w.scrollLeft < near && end < add(t, 550)) { span += 62; load(); }
   }
-  DESK.addEventListener('change', () => { endless = DESK.matches; pos = { d: add(todayIso(), -2), f: 0 }; start = add(todayIso(), -back()); span = span0(); toLeft = true; if (covers()) render(); load(); });
+  DESK.addEventListener('change', () => { endless = DESK.matches; pos = { d: add(todayIso(), -2), f: 0 }; start = add(todayIso(), -back()); anchor = pos.d; want = 92; span = span0(); nmPx = -1; if (covers()) render(); load(); });
   // ir a una fecha: si ya está cargada se desplaza; si no, se pide ese periodo
   function goDate(d, smooth) {
-    const w = $('wrap'), i = diff(start, d), x = i <= 0 ? 0 : (endless ? 0 : px('--side')) + i * W_;
+    const w = $('wrap'), i = diff(start, d), x = i <= 0 ? 0 : (endless || d <= anchor ? 0 : px('--side')) + i * W_;
     if (covers() && i >= 0 && x <= w.scrollWidth - w.clientWidth) { w.scrollTo({ left: x, behavior: smooth === false ? 'auto' : 'smooth' }); return; }
-    if (endless) { pos = { d, f: 0 }; start = add(d, -back()); span = span0(); } else { start = d; toLeft = true; }
+    jump(d);
+  }
+  function jump(d) {
+    pos = { d, f: 0 };
+    if (endless) { start = add(d, -back()); span = span0(); } else { anchor = d; start = add(d, 2 - back()); span = diff(start, add(d, want)); }
     if (covers()) render(); load();
   }
   const monthStart = (d, n) => { const x = D(d); return iso(new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, 1))); };
   $('prev').onclick = () => { const f = firstSeen(), m = monthStart(f, 0); goDate(diff(m, f) > 3 ? m : monthStart(f, -1)); };
   $('next').onclick = () => goDate(monthStart(firstSeen(), 1));
-  $('title').onclick = () => { if (endless) return goDate(add(todayIso(), -2)); const h = add(todayIso(), -2); if (start === h && covers()) $('wrap').scrollTo({ left: 0, behavior: 'smooth' }); else { start = h; toLeft = true; if (covers()) render(); load(); } };
+  $('title').onclick = () => { const h = add(todayIso(), -2); if (endless || anchor === h) goDate(h); else jump(h); };
   $('reload').onclick = () => { dayCache = {}; load(); };
-  $('grid').addEventListener('change', e => { if (e.target.id !== 'span') return; span = +e.target.value; if (covers()) render(); load(); });
+  $('grid').addEventListener('change', e => { if (e.target.id !== 'span') return; want = +e.target.value; span = diff(start, add(anchor, want)); if (covers()) render(); load(); });
+  /** Noche libre que se toca en la fila l. Va de la mitad de un día a la mitad del siguiente, como las barras: entre dos reservas cae justo en el hueco. */
+  function nightAt(l, x) {
+    let i = Math.floor((x - l.getBoundingClientRect().left) / W_ - .5);
+    if (add(shown.start, i + 1) === todayIso()) i++;   // la primera mitad de hoy también es esta noche
+    const day = add(shown.start, i), taken = data.events.some(e => e.room === l.dataset.r && !gone(e) && e.start <= day && e.end > day);
+    return day < todayIso() || taken || !data.properties.some(p => p.rooms.includes(l.dataset.r)) ? null : { i, day };
+  }
+  // el móvil corrige los toques hacia lo que parece un botón: en un hueco de 1 noche abría la reserva de al lado. Manda dónde estaba el dedo de verdad
+  let tap = { t: 0 };
+  $('grid').addEventListener('touchend', e => { const c = e.changedTouches[0]; tap = { x: c.clientX, y: c.clientY, t: Date.now() }; }, { passive: true });
   $('grid').addEventListener('click', ev => {
-    const c = ev.target.closest('[data-c]'); if (c) { c.dataset.c === 'new' ? $('newBk').click() : c.dataset.c === 'find' ? openFind() : $('reload').click(); return; }
-    const b = ev.target.closest('.bar'); if (b) return openSheet(data.events[+b.dataset.i]);
-    const p = ev.target.closest('.pick'); if (p) return bookFrom(p.dataset.r, p.dataset.d);
-    const d = ev.target.closest('.day'); if (d) { navPush(); dayIso = d.dataset.d; showTab('day'); return; }
-    // tocar un hueco lo marca; tocarlo otra vez abre Reservar con esa habitación y esa noche
-    const l = ev.target.closest('.lane'); if (pick) { pick.remove(); pick = null; }
+    let T = ev.target, X = ev.clientX;
+    if (Date.now() - tap.t < 700 && T.closest('.bar')) {
+      const u = document.elementFromPoint(tap.x, tap.y), l = u && !u.closest('.bar') && u.closest('.lane');
+      if (l && (u.closest('.pick') || nightAt(l, tap.x))) { T = u; X = tap.x; }
+    }
+    const c = T.closest('[data-c]'); if (c) { c.dataset.c === 'new' ? $('newBk').click() : c.dataset.c === 'find' ? openFind() : $('reload').click(); return; }
+    const b = T.closest('.bar'); if (b) return openSheet(data.events[+b.dataset.i]);
+    const p = T.closest('.pick'); if (p) return bookFrom(p.dataset.r, p.dataset.d);
+    const d = T.closest('.day'); if (d) { navPush(); dayIso = d.dataset.d; showTab('day'); return; }
+    // tocar un hueco marca esa noche; tocarla otra vez abre Reservar con esa habitación y esa noche
+    const l = T.closest('.lane'); if (pick) { pick.remove(); pick = null; }
     if (!l) return;
-    const i = Math.floor((ev.clientX - l.getBoundingClientRect().left) / W_), day = add(shown.start, i);
-    if (day < todayIso() || !data.properties.some(p => p.rooms.includes(l.dataset.r))) return;
+    const n = nightAt(l, X); if (!n) return; const { i, day } = n;
     pick = document.createElement('button'); pick.className = 'pick'; pick.dataset.r = l.dataset.r; pick.dataset.d = day;
-    pick.setAttribute('aria-label', 'Reservar ' + l.dataset.r + ' desde el ' + pretty(day)); pick.style.left = i * W_ + 2 + 'px'; pick.innerHTML = ic('plus'); l.appendChild(pick);
+    pick.setAttribute('aria-label', 'Reservar ' + l.dataset.r + ' la noche del ' + pretty(day)); pick.style.left = (i + .5) * W_ + 2 + 'px'; pick.innerHTML = ic('plus'); l.appendChild(pick);
   });
   $('grid').addEventListener('keydown', k => { const b = (k.key === 'Enter' || k.key === ' ') && k.target.closest('.bar'); if (b) { k.preventDefault(); openSheet(data.events[+b.dataset.i]); } });
-  function bookFrom(room, day) { $('pIn').value = day; $('pOutD').value = add(day, 1); $('pRoom').value = room || ''; $('bMsg').innerHTML = ''; priceStale(); navPush(); showTab('pri'); }
+  function bookFrom(room, day) { $('pIn').value = day; $('pOutD').value = add(day, 1); $('pRoom').value = room || ''; $('bMsg').innerHTML = ''; priceStale(); navPush(); priLeft = 0; showTab('pri'); }
 
   // ---- ficha de una reserva ----
   const guestsTxt = s => s.n + (s.n === 1 ? ' huésped' : ' huéspedes') + (s.kids ? ' ' + s.kids : '');
@@ -1558,7 +1596,13 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       });
     }, e => { busy(-1); if (!pinError(e)) box.innerHTML = `<div class="err">${esc(errTxt(e))}</div>`; });
   }
+  // Reservar: si se vuelve antes de 1 minuto, sigue por donde estaba; después, arriba del todo
+  let priTop = 0, priLeft = 0;
+  const priScroll = () => { if (Date.now() - priLeft > 60000) priTop = 0; $('pForm').scrollTop = priTop; };
+  $('pForm').addEventListener('scroll', () => { if (tab === 'pri' && $('pForm').clientHeight) priTop = $('pForm').scrollTop; }, { passive: true });
   function showTab(t) {
+    const was = tab;
+    if (was === 'pri' && t !== 'pri') priLeft = Date.now();
     tab = t;
     document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.t === (t === 'pri' ? 'cal' : t === 'door' ? 'util' : t); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     ['cal', 'day', 'msg', 'util', 'door', 'pri', 'ai'].forEach(x => $('pg' + x.charAt(0).toUpperCase() + x.slice(1)).classList.toggle('on', x === t));
@@ -1568,7 +1612,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     if (t === 'day') { loadDay(); loadTasks(); }
     if (t === 'door') loadDoors();
     if (t === 'msg') loadMsgs(false);
-    if (t === 'pri') loadPriceRooms();
+    if (t === 'pri') { loadPriceRooms(); if (was !== 'pri') priScroll(); }
     if (t === 'ai') renderChat();
     if (t === 'cal' && data) render();
     try { localStorage.setItem('albusTab', t); } catch (e) {}
@@ -1584,7 +1628,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   function toUtil() { const top = navStack[navStack.length - 1]; if (top && top.tab === 'util') goBack(); else { navPush(); showTab('util'); } }
   $('doorBack').onclick = toUtil;
   $('tiles').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { navPush(); showTab(b.dataset.go); });
-  if (/googleusercontent\.com$/.test(location.hostname)) $('tClean').hidden = $('tReg').hidden = true;   // en el marco antiguo de Google no existe gestion.html
+  if (/googleusercontent\.com$/.test(location.hostname)) $('tClean').hidden = $('tCue').hidden = $('tReg').hidden = true;   // en el marco antiguo de Google no existe gestion.html
   $('doorReload').onclick = () => loadDoors();
   $('newBk').onclick = () => { if (tab !== 'cal' || pri.classList.contains('ovl')) return; $('bMsg').innerHTML = ''; if (DESK.matches) { navPush(); showTab('pri'); } else openPri(); };
   $('pBack').onclick = () => { const top = navStack[navStack.length - 1]; if (top && top.tab === 'cal') goBack(); else { navPush(); showTab('cal'); } };
@@ -1707,25 +1751,15 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     }
   });
 
-  // Calendario ⇄ Reservar: Reservar está a la izquierda del calendario
+  // Calendario ⇄ Reservar: se abre con + (o tocando Calendario) y entra por la izquierda; deslizar en el calendario solo mueve los días
   const pri = $('pgPri');
   function setNavH() { document.documentElement.style.setProperty('--navh', $('nav').offsetHeight + 'px'); }
   function openPri(vel, from) {
     if (pri._stop) return;   // ya se está abriendo
     setNavH(); loadPriceRooms();
-    if (!pri.classList.contains('ovl')) { pri.classList.add('on', 'ovl'); pri.style.transition = 'none'; pri.style.transform = `translateX(${-W()}px)`; void pri.offsetWidth; }
+    if (!pri.classList.contains('ovl')) { pri.classList.add('on', 'ovl'); priScroll(); pri.style.transition = 'none'; pri.style.transform = `translateX(${-W()}px)`; void pri.offsetWidth; }
     slideTo(pri, 0, msFor(W() - (from || 0), vel || 0), () => { pri.classList.remove('ovl'); pri.style.transform = ''; navPush(); showTab('pri'); });
   }
-  hSwipe($('wrap'), {
-    can: e => tab === 'cal' && !endless && $('wrap').scrollLeft <= 1 && !noDrag(e) && !pri._stop,
-    dir: dx => dx > 0,
-    start: () => { setNavH(); pri.classList.add('on', 'ovl'); pri.style.transition = ''; pri.style.transform = `translateX(${-W()}px)`; },
-    move: dx => { pri.style.transform = `translateX(${Math.min(0, dx - W())}px)`; },
-    end: (go, dx, vel) => {
-      if (go) return openPri(vel, dx);
-      slideTo(pri, -W(), msFor(W() - dx, vel), () => { pri.classList.remove('on', 'ovl'); pri.style.transform = ''; });
-    }
-  });
   hSwipe(pri, {
     can: e => tab === 'pri' && !noDrag(e),
     dir: dx => dx < 0,
