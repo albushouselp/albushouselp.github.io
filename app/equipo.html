@@ -29,6 +29,9 @@ const fresh = () => ({ d: S.today, m: 0, other: false, edit: false }), pane = (i
 const P = n => S.pisos.find(p => p.name === n), item = (p, id) => P(p).items.find(i => i.id === id);
 const saved = (d, p) => (S.hours[d.slice(0, 7)] || {})[d + '|' + p] || 0;
 
+/** Cambia el día de hoy; quien estaba en «Hoy» sigue en «Hoy» (los datos guardados pueden ser de otro día). */
+function setToday(t) { const old = S.today; S.today = t; S.hours[t.slice(0, 7)] = S.hours[t.slice(0, 7)] || {}; if (old !== t) Object.values(F).forEach(f => { if (f.d === old && !f.other && !f.edit) f.d = t; }); }
+
 // ---------- cola: lo que pulsa se ve al momento y se envía por detrás; sin internet, se envía cuando vuelve ----------
 function push(fn, ...args) { box.push({ fn, args }); keep(); flush(); }
 async function flush() {
@@ -57,7 +60,7 @@ async function load() {
   if (!L) { $('m').innerHTML = '<p class="wait">Falta el enlace completo. Pídeselo a Erik.</p>'; return; }
   if (box.length) return flush();
   const at = ++stamp;
-  try { const r = await call('teamData', k); if (at !== stamp || box.length) return; S = r; keep(); $('off').hidden = true; if ((document.activeElement || {}).type !== 'date') draw(); }
+  try { const r = await call('teamData', k); if (at !== stamp || box.length) return; const t = r.today; if (S) r.today = S.today; S = r; setToday(t); keep(); $('off').hidden = true; if ((document.activeElement || {}).type !== 'date') draw(); }
   catch (e) {
     if (e.server && /Enlace/.test(e.message)) askPin();
     else if (S) { $('off').textContent = 'Sin conexión. Puede que lo que ves no esté al día.'; $('off').hidden = false; }
@@ -119,7 +122,7 @@ function hor(p) {
         : `<span class="lab">Tiempo en ${esc(p)}</span>${timeHtml(f.m)}<button class="btn pri wide" data-save${f.m ? '' : ' disabled'}>Guardar</button>`)) +
     Object.keys(S.hours).sort().reverse().map((m, i) => { const l = hourList(S.hours[m]), mine = l.filter(x => x.p === p), rest = byPiso(l.filter(x => x.p !== p)); if (i && !l.length) return '';
       return `<div class="sum"><h2>${monTxt(m)}</h2><strong>${hm(total(mine))}</strong></div>` + (rest.length ? `<p class="also">${rest.map(x => esc(x[0]) + ' ' + hm(x[1])).join(' · ')} · Total ${hm(total(l))}</p>` : '') +
-        (l.length ? l.map(x => `<button class="h${x.p === p ? '' : ' dim'}${ed && x.p === p && x.d === f.d ? ' now' : ''}" data-ed="${x.d}|${esc(x.p)}" aria-label="Cambiar: ${dayTxt(x.d)}, ${esc(x.p)}, ${hm(x.m)}"><time>${dayTxt(x.d)}</time><b>${esc(x.p)}</b><span>${hm(x.m)}</span>${ico(PEN)}</button>`).join('') : '<p class="no">Todavía no has apuntado nada este mes.</p>'); }).join('');
+        (l.length ? l.map(x => `<button class="h hr${x.p === p ? '' : ' dim'}${ed && x.p === p && x.d === f.d ? ' now' : ''}" data-ed="${x.d}|${esc(x.p)}" aria-label="Cambiar: ${dayTxt(x.d)}, ${esc(x.p)}, ${hm(x.m)}"><time>${dayTxt(x.d)}</time><b>${esc(x.p)}</b><span>${hm(x.m)}</span>${ico(PEN)}</button>`).join('') : '<p class="no">Todavía no has apuntado nada este mes.</p>'); }).join('');
 }
 function put(d, p, m) { const h = S.hours[d.slice(0, 7)] = S.hours[d.slice(0, 7)] || {}; if (m) h[d + '|' + p] = m; else delete h[d + '|' + p]; stamp++; push('teamHours', d, p, m); }
 
@@ -145,10 +148,15 @@ document.addEventListener('click', e => {
   if ('del' in D) { const d = f.d, was = saved(d, p); put(d, p, 0); F[p] = fresh(); draw(); return toast(`Borrado: ${dayTxt(d)}, ${p}, ${hm(was)}`, 'Deshacer', () => { put(d, p, was); draw(); }); }
 });
 document.addEventListener('change', e => { if (e.target.type !== 'date') return; const v = e.target.value, p = pisoOf(pg), f = F[p]; if (!v || v > S.today || !S.hours[v.slice(0, 7)]) { toast('Elige un día de este mes o del anterior.'); return draw(); } f.d = v; f.other = true; f.m = 0; f.edit = false; draw(); });
-addEventListener('online', () => load()); document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+addEventListener('online', () => load()); let hid = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hid = Date.now(); return; }
+  // al volver tras un rato se empieza otra vez en «Hoy», salvo que haya algo a medias
+  if (S && k && hid && Date.now() - hid > 60000) { if (dayNow() > S.today) setToday(dayNow()); Object.keys(F).forEach(p => { if (!F[p].m && !F[p].edit) F[p] = fresh(); }); draw(); }
+  load(); });
 setInterval(() => { if (!document.hidden && (document.activeElement || {}).type !== 'date') load(); }, 90000);
 if (L) { const u = f => new URL(f, location.href).href, l = document.createElement('link'); l.rel = 'manifest'; l.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: 'Limpieza', short_name: 'Limpieza', lang: 'es', display: 'standalone', start_url: u('equipo.html?k=' + encodeURIComponent(L)), scope: u('equipo'), background_color: '#ffffff', theme_color: '#23573A', icons: [{ src: u('icon-192.png'), sizes: '192x192', type: 'image/png' }, { src: u('icon-512.png'), sizes: '512x512', type: 'image/png' }] })); document.head.append(l); }
-if (S && k) draw(); else S = null; load();
+if (S && k) { if (dayNow() > S.today) setToday(dayNow()); draw(); } else S = null; load();
 }
 </script>
 </body>

@@ -14,7 +14,10 @@ async function call(fn, ...args) {
 const newOp = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).padEnd(12, '0');
 const hm = m => !m ? '0 h' : [Math.floor(m / 60) ? Math.floor(m / 60) + ' h' : '', m % 60 ? m % 60 + ' min' : ''].filter(Boolean).join(' ');
 const addDay = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-const dayTxt = d => new Date(d + 'T12:00:00Z').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).replace(',', '');
+/** Hoy en Canarias, según el reloj del móvil. */
+const dayNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format(new Date());
+/** «Lunes 01/03/26» */
+const dayTxt = d => { const w = new Date(d + 'T12:00:00Z').toLocaleDateString('es-ES', { weekday: 'long', timeZone: 'UTC' }); return w[0].toUpperCase() + w.slice(1) + ' ' + d.slice(8) + '/' + d.slice(5, 7) + '/' + d.slice(2, 4); };
 const monTxt = m => { const s = new Date(m + '-15T12:00:00Z').toLocaleDateString('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(' de ', ' '); return s[0].toUpperCase() + s.slice(1); };
 const addMon = (m, n) => { const x = new Date(m + '-15T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 7); };
 const units = (n, u) => n + (u ? ' ' + u + (n === 1 ? '' : u === 'par' ? 'es' : 's') : '');

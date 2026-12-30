@@ -76,7 +76,7 @@ function arm(piso) {
 }
 function hor(per) {
   return `<div class="mon"><button data-mon="-1" aria-label="Mes anterior">${ico('M15 5l-7 7 7 7')}</button><b>${monTxt(S.month)}</b><button data-mon="1" aria-label="Mes siguiente"${S.month >= S.today.slice(0, 7) ? ' disabled' : ''}>${ico('M9 5l7 7-7 7')}</button></div>` +
-    [who(per)].map(t => { const l = hourList(t.hours); return `<div class="sum"><h2>${esc(t.pisos.join(' y '))}</h2><strong>${hm(total(l))}</strong></div>` + (l.length ? `<div class="split">${byPiso(l).map(x => `<span>${esc(x[0])} <b>${hm(x[1])}</b></span>`).join('')}</div>` + l.map(x => `<button class="h" data-ed="${t.id}|${x.d}|${esc(x.p)}"><time>${dayTxt(x.d)}</time><b>${esc(x.p)}</b><span>${hm(x.m)}</span>${ico(PEN)}</button>`).join('') : '<p class="no">Sin horas apuntadas este mes.</p>') +
+    [who(per)].map(t => { const l = hourList(t.hours); return `<div class="sum"><h2>${esc(t.pisos.join(' y '))}</h2><strong>${hm(total(l))}</strong></div>` + (l.length ? `<div class="split">${byPiso(l).map(x => `<span>${esc(x[0])} <b>${hm(x[1])}</b></span>`).join('')}</div>` + l.map(x => `<button class="h hr" data-ed="${t.id}|${x.d}|${esc(x.p)}"><time>${dayTxt(x.d)}</time><b>${esc(x.p)}</b><span>${hm(x.m)}</span>${ico(PEN)}</button>`).join('') : '<p class="no">Sin horas apuntadas este mes.</p>') +
       `<div class="row"><button class="btn" data-add="${t.id}">Añadir horas</button>${l.length ? `<button class="btn" data-sum="${t.id}">Copiar resumen</button>` : ''}</div>`; }).join('') +
     `<h2>Su enlace</h2><div class="r"><div><span>Es personal y solo enseña sus pisos.</span></div><button class="btn" data-link="${per}">Copiar enlace</button></div>`;
 }
