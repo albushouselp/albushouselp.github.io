@@ -1393,6 +1393,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         const x = r.est;
         $('pOut').innerHTML = x ? `<div class="led"><div><span>Airbnb, ${nightsTxt(x.fromNights)} (${pretty(x.from)} → ${pretty(x.to)})</span><span>${eur(x.fromTotal)}</span></div>` +
           `<div><span>La parte de ${nightsTxt(x.nights)}</span><span>${eur(x.airbnbTotal)}</span></div>` +
+          (x.extra ? `<div><span>13,5 % menos (× 0,865)</span><span>${eur(x.direct - x.extra)}</span></div><div><span>Por la limpieza</span><span>+ ${eur(x.extra)}</span></div>` : '') +
           `<div class="tot"><span>Precio directo orientativo</span><span>${eur(x.direct)}</span></div>` +
           `<div class="msg"><span>${minTxt(r)} Tú puedes reservarla igual.</span></div></div>`
           : `<div class="msg" style="margin-top:6px">${minTxt(r)} Tú puedes reservarla igual: pon el precio a mano.</div>`;
