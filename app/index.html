@@ -252,6 +252,20 @@
   .ln .ch { width: 15px; height: 15px; margin-top: 1px; font-size: 10px; border-radius: 3px; }
   .ln em { flex: 1 0 100%; font-style: normal; font-weight: 600; color: var(--warn); margin-top: 1px; }
   .ln.block span b { font-weight: 500; color: var(--mut); }
+  /* Entran: hecha | quién | a qué hora */
+  .hd .left { margin-left: auto; }
+  .in1 { display: flex; align-items: stretch; border-left: 5px solid var(--c); border-bottom: 1px solid var(--line); }
+  .in1 .chk { width: 46px; height: auto; min-height: 60px; }
+  .in1 .ln { flex: 1; min-width: 0; width: auto; display: block; border: 0; padding: 11px 4px 11px 0; }
+  .in1 .ln > b { display: block; font-size: 13px; line-height: 1.3; }
+  .in1 .eta { flex: none; width: 104px; padding: 9px var(--gut) 9px 4px; border: 0; background: none; text-align: right; line-height: 1.15; }
+  .in1 .eta:active { background: var(--press); } .in1 .eta:focus-visible { outline-offset: -2px; }
+  .in1 .eta b { display: block; font-size: 27px; font-weight: 600; } .in1 .eta small { display: block; font-size: 12px; color: var(--mut); margin-top: 3px; }
+  .in1 .eta.q b { display: inline-grid; place-items: center; width: 44px; height: 38px; border: 1.75px solid var(--warn); border-radius: var(--r); color: var(--warn); font-size: 24px; }
+  .in1 .eta.q.sent b { border-color: var(--line2); color: var(--mut); }
+  .in1.ok .chk span { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .in1.ok { background: var(--soft); } .in1.ok .ln b, .in1.ok .ln span b, .in1.ok .eta b { color: var(--mut); text-decoration: line-through; font-weight: 500; } .in1.ok .eta.q b { text-decoration: none; border-color: var(--line2); }
+  .langs { display: flex; gap: 8px; margin: 0 0 8px; } .sec .langs .btn { flex: 1; min-height: 40px; padding: 0; margin: 0; } .langs .btn.on { border-color: var(--brand); color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
   .rooms { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px var(--gut); }
   .rooms .btn { min-height: 38px; padding: 0 11px; font-weight: 500; border-left: 4px solid var(--c); }
   .tadd { display: flex; gap: 8px; padding: 10px var(--gut); border-bottom: 1px solid var(--line); }
@@ -421,7 +435,7 @@
     #newBk { width: auto; display: inline-flex; gap: 6px; align-items: center; height: 38px; padding: 0 14px 0 10px; margin-left: 6px; background: var(--brand); color: #fff; font-weight: 600; } #newBk .ic { width: 19px; height: 19px; } #newBk:hover { background: var(--brand-d); }
     #title { cursor: pointer; }
     .page.ovl { left: var(--sidew); }
-    .btn:hover:not(:disabled):not(.pri):not(.arm):not(.bad), .ib:hover, .mic:hover, .ln:hover, .th:hover, .fr:hover, .do:hover, .hello button:hover, .day:hover, .rm:hover:not(.on) { background: var(--press); } #newBk.ib:hover { background: var(--brand-d); } .btn.pri:hover:not(:disabled):not(.arm) { background: var(--brand-d); }
+    .btn:hover:not(:disabled):not(.pri):not(.arm):not(.bad), .ib:hover, .mic:hover, .ln:hover, .eta:hover, .th:hover, .fr:hover, .do:hover, .hello button:hover, .day:hover, .rm:hover:not(.on) { background: var(--press); } #newBk.ib:hover { background: var(--brand-d); } .btn.pri:hover:not(:disabled):not(.arm) { background: var(--brand-d); }
     .bar:hover::before { filter: brightness(.92); } .txt:hover { text-decoration: underline; }
     /* Mensajes: lista y conversación a la vez */
     #pgMsg > .top, #mTabs, #mList { width: 390px; border-right: 1px solid var(--line2); }
@@ -497,7 +511,7 @@
 <section class="page" id="pgDay"><div id="day">
   <header class="top">
     <button class="ib" id="dPrev" aria-label="Día anterior"><svg class="ic"><use href="#i-prev"/></svg></button>
-    <div class="dtitle"><b id="dWhen">Mañana</b><small id="dDate"></small></div>
+    <div class="dtitle"><b id="dWhen">Hoy</b><small id="dDate"></small></div>
     <button class="ib" id="dNext" aria-label="Día siguiente"><svg class="ic"><use href="#i-next"/></svg></button>
     <button class="ib re" id="dReload" aria-label="Actualizar" title="Actualizar"><svg class="ic"><use href="#i-re"/></svg></button>
   </header>
@@ -635,12 +649,12 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
 
   // ¿los datos cargados cubren el periodo pedido? Si no, no se dibuja: un hueco sin datos parecería una habitación libre
   const covers = () => !!data && start >= data.from && add(start, span) <= data.to;
-  // la app se queda abierta de un día para otro: «hoy» y «mañana» avanzan solos si no se había elegido otra fecha
+  // la app se queda abierta de un día para otro: «hoy» avanza solo si no se había elegido otra fecha
   function rollDay() {
     const t = todayIso(); if (t === curDay) return;
     if (start === add(curDay, -back())) start = add(t, -back());
     if (pos.d === add(curDay, -2)) pos = { d: add(t, -2), f: pos.f }; if (anchor === add(curDay, -2)) { anchor = add(t, -2); if (!endless) span = diff(start, add(anchor, want)); }
-    if (dayIso === add(curDay, 1)) dayIso = add(t, 1);
+    if (dayIso === curDay) dayIso = t;
     curDay = t;
   }
   // última copia del calendario en este dispositivo: se enseña al abrir mientras llega la buena (y si no hay internet)
@@ -917,30 +931,31 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   const showPic = e => { if (sheetEv === e && $('shPic') && picOf(e)) $('shPic').innerHTML = avatar(noName(e) ? '' : nameOf(e), picOf(e)); };
   function loadPic(e) { if (!/\bHM[A-Z0-9]{8}\b/.test(e.desc || '') || e.id in pics) return; pics[e.id] = ''; run('guestPhoto', e.id).then(u => { pics[e.id] = u || ''; showPic(e); }).catch(() => { delete pics[e.id]; }); }
   let sheetEv = null;
-  function openSheet(e) {
+  function openSheet(e, ask) {
     sheetEv = e; if ($('toast') && !$('toast').querySelector('button')) $('toast').classList.remove('on');
     const bk = !isBlock(e) && !gone(e), own = bk && (e.direct || e.kind === 'airbnb' || e.kind === 'booking'), c = chan(e), w = whenTxt(e), dir = e.direct && bk, det = dir ? details(e.desc) : null, info = bk && !dir && !e.stay && e.kind === 'airbnb', pic = c === 'airbnb' && !gone(e);
-    const url = ((e.desc || '').match(/https?:\/\/[^\s<]+/) || [])[0], ask = isBlock(e) || (bk && noName(e));
+    const url = ((e.desc || '').match(/https?:\/\/[^\s<]+/) || [])[0], name1 = isBlock(e) || (bk && noName(e)), arrives = bk && e.start >= add(todayIso(), -1);
     const act = (id, icon, text, cls) => `<button class="do${cls || ''}" id="${id}">${ic(icon)}<span>${text}</span></button>`;
     $('sheetBody').innerHTML = `<div class="sh${pic ? ' ph' : ''}">${pic ? `<span id="shPic">${avatar(noName(e) ? '' : nameOf(e), picOf(e))}</span>` : ''}<div><h2>${esc(nameOf(e))}</h2><p>${chip(c)}<span>${[esc(e.room || 'Sin habitación'), gone(e) ? 'Cancelada' : c === 'direct' ? CH[c] : '', w].filter(Boolean).join(' · ')}</span></p></div></div>` +
       `<div class="dt"><div><small>Llegada</small>${pretty(e.start)}</div><div><small>Salida</small>${pretty(e.end)}</div><div><small>Noches</small>${diff(e.start, e.end)}</div></div>` +
       (e.code && bk ? `<p class="under">Código de reserva: <b>${esc(e.code)}</b></p>` : '') +
       (dir ? `<div id="detBox">${detHtml(e, det)}</div>` : '') + (info ? `<div id="infoBox">${infoHtml(e)}</div>` : '') +
-      (gone(e) || dir ? '' : `<div class="sec" id="nameBox"${ask ? '' : ' hidden'}><label class="lab" for="newName">${isBlock(e) ? '¿Es una reserva por fuera? Ponle nombre' : 'Nombre del huésped'}</label><div class="pr"><input class="in" id="newName" autocomplete="off" value="${esc(editable(e))}"><button class="btn pri" id="saveName">Guardar</button></div><div class="msg" id="nameMsg"></div></div>`) +
-      (e.stay ? stayForm(e.stay) : '') + `<div id="shChat"></div>` +
+      (gone(e) || dir ? '' : `<div class="sec" id="nameBox"${name1 ? '' : ' hidden'}><label class="lab" for="newName">${isBlock(e) ? '¿Es una reserva por fuera? Ponle nombre' : 'Nombre del huésped'}</label><div class="pr"><input class="in" id="newName" autocomplete="off" value="${esc(editable(e))}"><button class="btn pri" id="saveName">Guardar</button></div><div class="msg" id="nameMsg"></div></div>`) +
+      (arrives && (ask || !e.stay) ? etaHtml(e, ask) : '') + (e.stay ? stayForm(e.stay) : '') + `<div id="shChat"></div>` +
       (bk && /^(Bentagache|Raymond)\b/.test(e.room || '') ? act('doorLnk', 'key', 'Copiar enlace de puertas para el huésped') + '<div class="under msg" id="doorMsg"></div>' : '') +
       (own && e.end >= todayIso() ? act('regLnk', 'link', 'Copiar enlace de registro') + '<div class="under" id="regBox" hidden><div id="regPay"></div><div class="msg" id="regMsg"></div></div>' : '') +
       (own && e.quien && (e.quien.r !== 'si' || e.quien.e === 'CHAT') ? '<div class="under" id="quien"></div>' : '') +
       (own ? act('regSee', 'eye', 'Ver registro') + '<div class="under msg" id="seeMsg"></div>' : '') +
       (url ? `<a class="do" href="${esc(url)}" target="_blank" rel="noopener">${ic('out')}<span>Abrir en ${/booking\./i.test(url) ? 'Booking' : /airbnb\./i.test(url) ? 'Airbnb' : 'la plataforma'}</span></a>` : '') +
       (tab !== 'cal' || $('find').classList.contains('open') ? act('goCal', 'cal', 'Ver en el calendario') : '') +
-      (dir ? act('edBk', 'pen', 'Cambiar detalles') : ask || gone(e) ? '' : act('renBk', 'pen', 'Cambiar nombre')) +
+      (dir ? act('edBk', 'pen', 'Cambiar detalles') : name1 || gone(e) ? '' : act('renBk', 'pen', 'Cambiar nombre')) +
       (info ? act('edInfo', 'pen', 'Cambiar huéspedes y hora de salida') : '') +
       facts((dir ? det.rest.join('\n') : e.desc || '').split('\n').filter(l => !/^Salida:/.test(l) && !(info && /^Huéspede?s?:/.test(l))).join('\n')) +
       (e.direct && bk ? act('delBk', 'bin', 'Eliminar reserva', ' del') + '<div id="delBox"></div>' : '');
     if (!$('sheet').classList.contains('open')) { navPush(); sheetPushed = true; }
     $('sheet').classList.add('open'); $('sheet').scrollTop = 0;
     if (e.stay) bindStay(e);
+    if (arrives && (ask || !e.stay)) bindEta(e, ask);
     if (info) bindInfo(e);
     if (pic && !picOf(e)) loadPic(e);
     // conversación del huésped: misma habitación y mismo día de llegada
@@ -1034,8 +1049,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   document.querySelectorAll('[data-find]').forEach(b => b.onclick = openFind);
   $('fIn').oninput = drawFind; $('fBack').onclick = () => goBack();
 
-  // ---- Recap: quién sale y quién entra ese día, por habitación (al abrir: mañana) ----
-  let dayIso = add(todayIso(), 1), dayCache = {};
+  // ---- Recap: quién sale y quién entra ese día, por habitación (al abrir: hoy) ----
+  let dayIso = todayIso(), dayCache = {};
   let dayBusy = false, dayLate = false;   // dayBusy: se está deslizando; no se redibuja hasta que pare
   const dayData = iso => data && add(iso, -1) >= data.from && add(iso, 1) <= data.to ? data : dayCache[iso];
   function dayHead() {
@@ -1047,12 +1062,90 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     if (!PIN) return showLock('');
     if (dayBusy) { dayLate = true; return; }
     dayHead();
+    if (!msgs && !msgsAsked) { msgsAsked = true; run('getMessages').then(r => { msgs = msgs || r; if (tab === 'day') moveRows(); }).catch(() => { msgsAsked = false; }); }
     if (dayData(dayIso)) return renderDay(dayData(dayIso));   // se usa lo ya cargado; solo ↻ vuelve a pedirlo
     $('dList').innerHTML = SK; $('dFree').innerHTML = '';
     const want = dayIso;
     run('getData', add(want, -1), add(want, 1)).then(res => { dayCache[want] = res; if (want === dayIso) loadDay(); })
       .catch(e => { if (pinError(e) || want !== dayIso) return; $('dList').innerHTML = `<div class="err">${esc(errTxt(e))}</div>`; });
   }
+  // ---- entradas: a qué hora llegan (Llegadas.gs, de sus mensajes, o la que ponga Erik) y cuáles están hechas ----
+  const doneNow = {};   // lo que se acaba de marcar manda sobre una recarga que venía de antes
+  const isDone = e => { const x = doneNow[e.id]; return x && Date.now() < x.until ? x.on : !!(e.arr && e.arr.ok); };
+  const etaOf = e => { const a = e.arr || {}, own = (e.stay && e.stay.in) || a.man || ''; return { h: own || a.h || '', own: !!own, a }; };
+  const lateKey = h => (h < '05:00' ? '1' : '0') + h;   // las 00:30 van después de las 23:00
+  // por hora; sin hora, detrás; las hechas, abajo; los bloqueos, al final
+  const byTime = l => l.map((e, i) => { const h = etaOf(e).h; return { e, k: (isBlock(e) ? '3' : isDone(e) ? '2' : '0') + (h ? '0' + lateKey(h) : '1') + String(i).padStart(3, '0') }; }).sort((a, b) => a.k < b.k ? -1 : 1).map(x => x.e);
+  const ASK = {
+    es: ['Hola{n},', 'Para organizar tu llegada, ¿nos puedes decir a qué hora llegarás al alojamiento? Si vienes en avión, dinos también a qué hora aterrizas.', 'El check-in es a partir de las 15:00.', 'Un saludo,\nErik y Alberto'],
+    en: ['Hello{n},', 'To organise your arrival, could you please tell us what time you will get to the accommodation? If you are flying, please tell us your landing time too.', 'Check-in is from 15:00.', 'Best regards,\nErik & Alberto'],
+    it: ['Ciao{n},', 'Per organizzare il tuo arrivo, puoi dirci a che ora arriverai all’alloggio? Se vieni in aereo, dicci anche a che ora atterri.', 'Il check-in è dalle 15:00.', 'Un saluto,\nErik & Alberto'],
+    ru: ['Здравствуйте{n}!', 'Чтобы подготовиться к вашему приезду, подскажите, пожалуйста, во сколько вы будете в апартаментах? Если вы прилетаете на самолёте, напишите также время посадки.', 'Заселение с 15:00.', 'С уважением,\nErik & Alberto'],
+  };
+  const askText = (lang, e) => { const n = noName(e) ? '' : nameOf(e).split(/\s+/)[0]; return ASK[lang].join('\n\n').replace('{n}', n && /^\p{L}[\p{L}'’-]+$/u.test(n) ? (lang === 'ru' ? ', ' : ' ') + n : ''); };
+  const askLang = t => { const m = t.messages.filter(x => !x.me && x.lang !== 'short').pop(); return !m ? 'en' : ASK[m.lang] ? m.lang : 'en'; };   // el idioma del huésped si Erik lo lee; si no, inglés
+  const asked = t => !!t && t.messages.some(m => m.me && Object.values(ASK).some(a => m.text.replace(/\s+/g, ' ').includes(a[1])));
+  const reading = (e, t) => !!t && !etaOf(e).a.m && t.messages.some(m => !m.me);   // ha escrito y Albus aún no lo ha leído
+  function inLine(e, c) {
+    const s = e.stay || {}, { h, own, a } = etaOf(e), t = threadOf(e), ok = isDone(e), who = esc(nameOf(e)), rd = !h && reading(e, t), sent = !h && asked(t);
+    const from = own || !h ? '' : a.b ? { avion: 'aterriza ', barco: 'barco ', agaete: 'Agaete ' }[a.t] + hour(a.b) : a.x ? 'hasta ' + hour(a.x) : '';
+    const sub = `${chip(chan(e))}<span>${esc([nightsTxt(diff(e.start, e.end)), 'hasta el ' + pretty(e.end), s.n ? guestsTxt(s) : ''].filter(Boolean).join(' · '))}</span>`;
+    const warn = [a.n && !own ? esc(a.n) : '', h && h >= '05:00' && h < '15:00' ? 'Antes de las 15:00' : '', e.stay && !s.n ? 'Falta el nº de huéspedes (limpieza)' : ''].filter(Boolean);
+    return `<div class="in1${ok ? ' ok' : ''}" data-id="${esc(e.id)}" style="--c:${c}"><button class="chk" role="checkbox" aria-checked="${ok}" aria-label="Entrada hecha: ${who}"><span>${ic('check')}</span></button>` +
+      `<button class="ln" data-id="${esc(e.id)}"><b>${esc(e.room || 'Sin habitación')}</b><span><b>${who}</b><small>${sub}${ok ? '' : warn.map(w => `<em>${w}</em>`).join('')}</small></span></button>` +
+      (h ? `<button class="eta" data-eta aria-label="Llega a las ${h}. Cambiar"><b>${hour(h)}</b>${from ? `<small>${from}</small>` : ''}</button>`
+         : rd ? `<button class="eta" data-eta aria-label="Albus está leyendo sus mensajes"><b>…</b><small>leyendo</small></button>`
+         : `<button class="eta q${sent ? ' sent' : ''}" data-ask aria-label="${sent ? 'Ya se le ha preguntado la hora' : 'No se sabe la hora. Preguntar'}"><b>?</b><small>${sent ? 'preguntado' : 'preguntar'}</small></button>`) + '</div>';
+  }
+  function toggleDone(e, on) {
+    doneNow[e.id] = { on, until: Date.now() + 6e4 }; tell({ type: 'albus-vibrate', ms: 12 });
+    // primero se ve la marca donde está y luego baja (o sube) a su sitio
+    const el = [...$('dList').querySelectorAll('.in1')].find(x => x.dataset.id === e.id); if (el) { el.classList.toggle('ok', on); el.querySelector('.chk').setAttribute('aria-checked', on); }
+    setTimeout(moveRows, 260);
+    run('setArrived', e.id, on).then(() => { e.arr = Object.assign({}, e.arr, { ok: on ? Date.now() : 0 }); })
+      .catch(err => { if (doneNow[e.id] && doneNow[e.id].on === on) { delete doneNow[e.id]; moveRows(); } if (!pinError(err)) toast('No se ha guardado. ' + errTxt(err)); });
+  }
+  /** Redibuja el día y lleva cada entrada de donde estaba a donde va. */
+  function moveRows() {
+    if (dayBusy) { dayLate = true; return; } const res = dayData(dayIso); if (tab !== 'day' || !res) return;
+    const tops = {}, rows = () => $('dList').querySelectorAll('.in1'); rows().forEach(x => { tops[x.dataset.id] = x.getBoundingClientRect().top; });
+    renderDay(res);
+    rows().forEach(x => { const d = tops[x.dataset.id] - x.getBoundingClientRect().top; if (d && x.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) x.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,.8,.24,1)' }); });
+  }
+  /** «?»: con conversación, se abre con la pregunta ya escrita; sin ella, en la ficha para copiarla. Nunca se envía sola. */
+  function askArrival(e) {
+    const t = threadOf(e);
+    if (!t || !t.canReply) return openSheet(e, true);
+    if (!asked(t) && !(drafts[t.key] || '').trim()) { drafts[t.key] = askText(askLang(t), e); notes[t.key] = 'Pregunta preparada. Revísala y pulsa Enviar.'; } else cleanNote();
+    navPush(); openKey = t.key; showTab('msg');
+  }
+  const telOf = s => { const m = String(s || '').match(/\+?\d(?:[ ().-]{0,2}\d){8,14}/); if (!m) return ''; const d = m[0].replace(/\D/g, '').replace(/^00/, ''); return /^\+|^00/.test(m[0]) || d.length > 9 ? d : '34' + d; };
+  // ficha: hora de llegada (y la pregunta, si se viene de «?»)
+  const etaHtml = (e, ask) => {
+    const { h, own, a } = etaOf(e), src = own ? 'Puesta a mano.' : !h ? (a.n ? esc(a.n) + '.' : 'No la ha dicho.') : { avion: `Aterriza a las ${hour(a.b || '')}. Hora aproximada en la puerta, con maletas y trayecto.`, barco: `Llega en barco a las ${hour(a.b || '')}. Hora aproximada en la puerta.`, agaete: `Llega a Agaete a las ${hour(a.b || '')}. Hora aproximada en la puerta.` }[a.t] || 'Lo dijo en un mensaje' + (a.x ? ': entre las ' + hour(a.h) + ' y las ' + hour(a.x) : '') + '.';
+    return `<div class="sec"><h3>Hora de llegada</h3>${ask ? `<div class="langs">${[['es', 'Español'], ['en', 'Inglés'], ['it', 'Italiano'], ['ru', 'Ruso']].map(([k, n]) => `<button class="btn" data-l="${k}">${n}</button>`).join('')}</div><textarea class="in" id="qTxt" rows="11" aria-label="Pregunta para el huésped"></textarea><button class="btn pri wide" id="qGo" style="margin:8px 0 14px"></button><div class="msg" id="qMsg" role="status" style="margin-bottom:10px"></div>` : ''}` +
+      (e.stay ? '' : `<label class="lab" for="etIn">${src}</label><div class="pr"><input class="in" id="etIn" type="time" value="${h}"><button class="btn${ask ? '' : ' pri'}" id="etSave">Guardar</button></div><div class="msg bad-t" id="etMsg" role="alert"></div>`) + '</div>';
+  };
+  function bindEta(e, ask) {
+    if ($('etSave')) $('etSave').onclick = () => {
+      const v = $('etIn').value; $('etSave').disabled = true; $('etMsg').textContent = '';
+      run('setArrival', e.id, v).then(() => { e.arr = Object.assign({}, e.arr, { man: v }); closeSheet(); toast(v ? 'Hora guardada' : 'Hora quitada'); if (tab === 'day') moveRows(); })
+        .catch(err => { if (pinError(err) || !$('etSave')) return; $('etSave').disabled = false; $('etMsg').textContent = errTxt(err); });
+    };
+    if (!ask) return;
+    const tel = e.direct ? telOf(details(e.desc).contact) : '', url = ((e.desc || '').match(/https?:\/\/[^\s<]+/) || [])[0] || '', P = e.direct ? '' : CH[chan(e)] || '';
+    const pickL = l => { $('sheetBody').querySelectorAll('[data-l]').forEach(b => { b.classList.toggle('on', b.dataset.l === l); b.setAttribute('aria-pressed', b.dataset.l === l); }); $('qTxt').value = askText(l, e); };
+    $('sheetBody').querySelectorAll('[data-l]').forEach(b => b.onclick = () => pickL(b.dataset.l)); pickL(threadOf(e) ? askLang(threadOf(e)) : e.direct ? 'es' : 'en');
+    $('qGo').textContent = tel ? 'Abrir en WhatsApp' : url && P ? 'Copiar y abrir ' + P : 'Copiar';
+    $('qGo').onclick = () => {
+      const v = $('qTxt').value;
+      if (tel) return void window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(v), '_blank', 'noopener');
+      const c = navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject();
+      if (url && P) window.open(url, '_blank', 'noopener');
+      c.then(() => { $('qMsg').textContent = 'Copiado. Pégalo en ' + (P || 'su chat') + '.'; }, () => { $('qTxt').select(); $('qMsg').textContent = 'No se ha podido copiar solo: mantén pulsado el texto y cópialo.'; });
+    };
+  }
+
   function dayHtml(res, day) {
     const real = res.events.filter(e => !gone(e)), rooms = res.properties.flatMap(p => p.rooms);
     const outs = real.filter(e => e.end === day), ins = real.filter(e => e.start === day), n = l => l.filter(e => !isBlock(e)).length;
@@ -1060,17 +1153,19 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     const col = r => tone((res.properties.find(p => p.rooms.includes(r)) || { color: '#5f6368' }).color)[0];
     const pos = r => rooms.indexOf(r) < 0 ? 999 : rooms.indexOf(r), order = l => l.slice().sort((a, b) => isBlock(a) - isBlock(b) || pos(a.room) - pos(b.room) || a.room.localeCompare(b.room));
     const line = (e, out) => {
+      if (!out && !isBlock(e)) return inLine(e, col(e.room));
       const s = e.stay || {}, turn = out && !isBlock(e) && ins.some(x => x.room === e.room && !isBlock(x));
-      const sub = isBlock(e) ? '' : `${chip(chan(e))}<span>${esc([nightsTxt(diff(e.start, e.end)), out ? 'llegó el ' + pretty(e.start) : 'hasta el ' + pretty(e.end), s.n ? guestsTxt(s) : '', out ? (s.out || outOf(e.desc)) && 'se\u00a0va\u00a0a\u00a0las\u00a0' + hour(s.out || outOf(e.desc)) : s.in && 'llega a las ' + s.in].filter(Boolean).join(' · '))}</span>`;
-      return `<button class="ln${isBlock(e) ? ' block' : ''}" data-id="${esc(e.id)}" style="--c:${col(e.room)}"><b>${esc(e.room || 'Sin habitación')}</b><span><b>${esc(isBlock(e) ? (out ? 'Termina un bloqueo' : 'Empieza un bloqueo') : nameOf(e))}</b><small>${sub}${turn ? '<em>Entra otro huésped el mismo día</em>' : ''}${e.stay && !s.n && !out ? '<em>Falta el nº de huéspedes (limpieza)</em>' : ''}</small></span></button>`;
+      const sub = isBlock(e) ? '' : `${chip(chan(e))}<span>${esc([nightsTxt(diff(e.start, e.end)), out ? 'llegó el ' + pretty(e.start) : 'hasta el ' + pretty(e.end), s.n ? guestsTxt(s) : '', out ? (s.out || outOf(e.desc)) && 'se\u00a0va\u00a0a\u00a0las\u00a0' + hour(s.out || outOf(e.desc)) : ''].filter(Boolean).join(' · '))}</span>`;
+      return `<button class="ln${isBlock(e) ? ' block' : ''}" data-id="${esc(e.id)}" style="--c:${col(e.room)}"><b>${esc(e.room || 'Sin habitación')}</b><span><b>${esc(isBlock(e) ? (out ? 'Termina un bloqueo' : 'Empieza un bloqueo') : nameOf(e))}</b><small>${sub}${turn ? '<em>Entra otro huésped el mismo día</em>' : ''}</small></span></button>`;
     };
-    const past = day < todayIso(), part = (title, l, out, none) => `<h3 class="hd">${title} <span>${n(l)}</span></h3>` + (l.length ? order(l).map(e => line(e, out)).join('') : `<div class="none">${none}</div>`);
+    const past = day < todayIso(), left = ins.filter(e => !isBlock(e) && !isDone(e)).length, part = (title, l, out, none) => `<h3 class="hd">${title} <span>${n(l)}</span>${!out && n(l) && left < n(l) ? `<span class="left">${left ? (left === 1 ? 'Queda 1' : 'Quedan ' + left) : 'Todo hecho'}</span>` : ''}</h3>` + (l.length ? (out ? order(l) : byTime(order(l))).map(e => line(e, out)).join('') : `<div class="none">${none}</div>`);
     return { main: `<div class="sum"><div><b>${n(outs)}</b>Salen</div><div><b>${n(ins)}</b>Entran</div><div><b>${stays}</b>Siguen</div><div><b>${nFree}</b>Libres</div></div>` + part('Salen', outs, true, 'Nadie sale.') + part('Entran', ins, false, 'Nadie entra.'),
       free: `<h3 class="hd">Libres esa noche <span>${nFree}</span></h3>` + (free.length ? '<div class="rooms">' + free.map(r => `<button class="btn" data-free="${esc(r)}" style="--c:${col(r)}"${past ? ' disabled' : ''}>${esc(r)}</button>`).join('') + '</div>' : '<div class="none">Todo ocupado.</div>') };
   }
   function renderDay(res) { const h = dayHtml(res, dayIso); $('dList').innerHTML = h.main; $('dFree').innerHTML = h.free; }
   $('dBody').addEventListener('click', ev => {
-    const l = ev.target.closest('.ln'), f = ev.target.closest('[data-free]'), res = dayData(dayIso);
+    const l = ev.target.closest('.ln'), f = ev.target.closest('[data-free]'), res = dayData(dayIso), r = ev.target.closest('.in1'), x = r && !l && res && res.events.find(q => q.id === r.dataset.id);
+    if (x) return ev.target.closest('.chk') ? toggleDone(x, !isDone(x)) : ev.target.closest('[data-ask]') ? askArrival(x) : openSheet(x);
     if (l && res) { const e = res.events.find(x => x.id === l.dataset.id); if (e) openSheet(e); } else if (f) bookFrom(f.dataset.free, dayIso);
   });
   // registros de huéspedes: se abren en otra página (registro/ver), con la huella o la contraseña de Erik. En la misma ventana: el móvil bloquea las que se abren solas
@@ -1620,6 +1715,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
     if (b.dataset.t === 'msg' && tab === 'msg' && openKey) { if (!DESK.matches) closeThread(); return; }  // tocar Mensajes dentro de una conversación = volver a la lista
     if (b.dataset.t === 'cal' && tab === 'cal') { if (endless) $('title').click(); else openPri(); return; }   // tocar Calendario estando en él = abrir Reservar; en el PC, volver a hoy
+    if (b.dataset.t === 'day') { const go = dayIso !== todayIso(); dayIso = todayIso(); if (tab !== 'day' || go) $('dBody').scrollTop = 0; if (tab === 'day') { if (go) loadDay(); return; } }   // Recap abre siempre en hoy
     if (b.dataset.t === tab) return;
     if (b.dataset.t === 'util' && tab === 'door') { toUtil(); return; }
     navPush(); if (b.dataset.t === 'msg' && !DESK.matches) openKey = ''; showTab(b.dataset.t);
