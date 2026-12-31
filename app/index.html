@@ -254,6 +254,11 @@
   .ln.block span b { font-weight: 500; color: var(--mut); }
   /* Entran: hecha | quién | a qué hora */
   .hd .left { margin-left: auto; }
+  /* apartados del Recap: tocar el título los pliega */
+  .hd.fd { padding: 0; } .fd button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 22px var(--gut) 8px; border: 0; background: none; font-weight: 600; text-align: left; }
+  .fd button:active { background: var(--press); } .fd button:focus-visible { outline-offset: -2px; }
+  .fd .ic { width: 20px; height: 20px; align-self: center; margin-left: auto; color: var(--mut); transform: rotate(90deg); transition: transform .2s; } .fd .left + .ic { margin-left: 0; }
+  .fd [aria-expanded=false] .ic { transform: none; }
   .in1 { display: flex; align-items: stretch; border-left: 5px solid var(--c); border-bottom: 1px solid var(--line); }
   .in1 .chk { width: 46px; height: auto; min-height: 60px; }
   .in1 .ln { flex: 1; min-width: 0; width: auto; display: block; border: 0; padding: 11px 4px 11px 0; }
@@ -435,7 +440,7 @@
     #newBk { width: auto; display: inline-flex; gap: 6px; align-items: center; height: 38px; padding: 0 14px 0 10px; margin-left: 6px; background: var(--brand); color: #fff; font-weight: 600; } #newBk .ic { width: 19px; height: 19px; } #newBk:hover { background: var(--brand-d); }
     #title { cursor: pointer; }
     .page.ovl { left: var(--sidew); }
-    .btn:hover:not(:disabled):not(.pri):not(.arm):not(.bad), .ib:hover, .mic:hover, .ln:hover, .eta:hover, .th:hover, .fr:hover, .do:hover, .hello button:hover, .day:hover, .rm:hover:not(.on) { background: var(--press); } #newBk.ib:hover { background: var(--brand-d); } .btn.pri:hover:not(:disabled):not(.arm) { background: var(--brand-d); }
+    .btn:hover:not(:disabled):not(.pri):not(.arm):not(.bad), .ib:hover, .mic:hover, .ln:hover, .eta:hover, .fd button:hover, .th:hover, .fr:hover, .do:hover, .hello button:hover, .day:hover, .rm:hover:not(.on) { background: var(--press); } #newBk.ib:hover { background: var(--brand-d); } .btn.pri:hover:not(:disabled):not(.arm) { background: var(--brand-d); }
     .bar:hover::before { filter: brightness(.92); } .txt:hover { text-decoration: underline; }
     /* Mensajes: lista y conversación a la vez */
     #pgMsg > .top, #mTabs, #mList { width: 390px; border-right: 1px solid var(--line2); }
@@ -1069,6 +1074,20 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     run('getData', add(want, -1), add(want, 1)).then(res => { dayCache[want] = res; if (want === dayIso) loadDay(); })
       .catch(e => { if (pinError(e) || want !== dayIso) return; $('dList').innerHTML = `<div class="err">${esc(errTxt(e))}</div>`; });
   }
+  // ---- apartados plegables: se recuerda en este dispositivo cuáles están cerrados ----
+  let folds = {}; try { folds = JSON.parse(localStorage.getItem('albusFolds') || '{}') || {}; } catch (e) {}
+  const fold = (k, title, n, body, extra) => `<h3 class="hd fd"><button data-fold="${k}" aria-expanded="${!folds[k]}">${title} <span>${n}</span>${extra || ''}${ic('next')}</button></h3><div class="fbox"${folds[k] ? ' hidden' : ''}>${body}</div>`;
+  function toggleFold(b) {
+    const k = b.dataset.fold, box = b.parentNode.nextElementSibling, shut = !folds[k], anim = box.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (shut) folds[k] = 1; else delete folds[k];
+    try { localStorage.setItem('albusFolds', JSON.stringify(folds)); } catch (e) {}
+    b.setAttribute('aria-expanded', !shut); box.getAnimations && box.getAnimations().forEach(a => a.cancel());
+    box.hidden = false; if (!anim) { box.hidden = shut; return; }
+    const h = box.scrollHeight + 'px', f = shut ? [h, '0px'] : ['0px', h];
+    box.style.overflow = 'hidden'; const a = box.animate([{ height: f[0] }, { height: f[1] }], { duration: 200, easing: 'cubic-bezier(.22,.8,.24,1)' });
+    a.onfinish = () => { box.style.overflow = ''; box.hidden = !!folds[k]; };
+  }
+
   // ---- entradas: a qué hora llegan (Llegadas.gs, de sus mensajes, o la que ponga Erik) y cuáles están hechas ----
   const doneNow = {};   // lo que se acaba de marcar manda sobre una recarga que venía de antes
   const isDone = e => { const x = doneNow[e.id]; return x && Date.now() < x.until ? x.on : !!(e.arr && e.arr.ok); };
@@ -1158,12 +1177,13 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       const sub = isBlock(e) ? '' : `${chip(chan(e))}<span>${esc([nightsTxt(diff(e.start, e.end)), out ? 'llegó el ' + pretty(e.start) : 'hasta el ' + pretty(e.end), s.n ? guestsTxt(s) : '', out ? (s.out || outOf(e.desc)) && 'se\u00a0va\u00a0a\u00a0las\u00a0' + hour(s.out || outOf(e.desc)) : ''].filter(Boolean).join(' · '))}</span>`;
       return `<button class="ln${isBlock(e) ? ' block' : ''}" data-id="${esc(e.id)}" style="--c:${col(e.room)}"><b>${esc(e.room || 'Sin habitación')}</b><span><b>${esc(isBlock(e) ? (out ? 'Termina un bloqueo' : 'Empieza un bloqueo') : nameOf(e))}</b><small>${sub}${turn ? '<em>Entra otro huésped el mismo día</em>' : ''}</small></span></button>`;
     };
-    const past = day < todayIso(), left = ins.filter(e => !isBlock(e) && !isDone(e)).length, part = (title, l, out, none) => `<h3 class="hd">${title} <span>${n(l)}</span>${!out && n(l) && left < n(l) ? `<span class="left">${left ? (left === 1 ? 'Queda 1' : 'Quedan ' + left) : 'Todo hecho'}</span>` : ''}</h3>` + (l.length ? (out ? order(l) : byTime(order(l))).map(e => line(e, out)).join('') : `<div class="none">${none}</div>`);
+    const past = day < todayIso(), left = ins.filter(e => !isBlock(e) && !isDone(e)).length, part = (title, l, out, none) => fold(out ? 'out' : 'in', title, n(l), (l.length ? (out ? order(l) : byTime(order(l))).map(e => line(e, out)).join('') : `<div class="none">${none}</div>`), !out && n(l) && left < n(l) ? `<span class="left">${left ? (left === 1 ? 'Queda 1' : 'Quedan ' + left) : 'Todo hecho'}</span>` : '');
     return { main: `<div class="sum"><div><b>${n(outs)}</b>Salen</div><div><b>${n(ins)}</b>Entran</div><div><b>${stays}</b>Siguen</div><div><b>${nFree}</b>Libres</div></div>` + part('Salen', outs, true, 'Nadie sale.') + part('Entran', ins, false, 'Nadie entra.'),
-      free: `<h3 class="hd">Libres esa noche <span>${nFree}</span></h3>` + (free.length ? '<div class="rooms">' + free.map(r => `<button class="btn" data-free="${esc(r)}" style="--c:${col(r)}"${past ? ' disabled' : ''}>${esc(r)}</button>`).join('') + '</div>' : '<div class="none">Todo ocupado.</div>') };
+      free: fold('free', 'Libres esa noche', nFree, free.length ? '<div class="rooms">' + free.map(r => `<button class="btn" data-free="${esc(r)}" style="--c:${col(r)}"${past ? ' disabled' : ''}>${esc(r)}</button>`).join('') + '</div>' : '<div class="none">Todo ocupado.</div>') };
   }
   function renderDay(res) { const h = dayHtml(res, dayIso); $('dList').innerHTML = h.main; $('dFree').innerHTML = h.free; }
   $('dBody').addEventListener('click', ev => {
+    const fb = ev.target.closest('[data-fold]'); if (fb) return toggleFold(fb);
     const l = ev.target.closest('.ln'), f = ev.target.closest('[data-free]'), res = dayData(dayIso), r = ev.target.closest('.in1'), x = r && !l && res && res.events.find(q => q.id === r.dataset.id);
     if (x) return ev.target.closest('.chk') ? toggleDone(x, !isDone(x)) : ev.target.closest('[data-ask]') ? askArrival(x) : openSheet(x);
     if (l && res) { const e = res.events.find(x => x.id === l.dataset.id); if (e) openSheet(e); } else if (f) bookFrom(f.dataset.free, dayIso);
@@ -1191,8 +1211,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   function renderTasks() {
     const t = tasks.tasks || [];
     const typed = $('tNew') ? $('tNew').value : '', focus = document.activeElement === $('tNew') && !!$('tNew');
-    $('tasks').innerHTML = `<h3 class="hd">Tareas <span>${t.length}</span></h3>` +
-      (tasks.missing ? '<div class="none">No se encuentra la lista «AlbusHouse».</div>' :
+    $('tasks').innerHTML = fold('task', 'Tareas', t.length,
+      tasks.missing ? '<div class="none">No se encuentra la lista «AlbusHouse».</div>' :
        `<div class="tadd"><input class="in" id="tNew" placeholder="Nueva tarea" aria-label="Nueva tarea" enterkeyhint="done" autocomplete="off"><button class="btn" id="tAdd">Añadir</button></div>` +
        (t.length ? t.map((x, i) => `<div class="tk" data-i="${i}"><button class="chk" aria-label="Marcar como hecha: ${esc(x.title)}"><span>${ic('check')}</span></button>` +
          `<div class="tx"><b>${esc(x.title)}</b>${x.due ? `<div>Para el ${pretty(x.due)}</div>` : ''}${x.notes ? `<div>${esc(x.notes)}</div>` : ''}</div></div>`).join('') : '<div class="none">Nada pendiente.</div>'));
