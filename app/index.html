@@ -313,6 +313,10 @@
   .bub > small { display: block; font-size: 12px; color: var(--mut); margin-top: 3px; } .bub.me > small { color: #C9DBCF; text-align: right; }
   .bub details { margin-top: 6px; font-size: 13.5px; color: var(--mut); } .bub summary { cursor: pointer; padding: 3px 0; text-decoration: underline; text-underline-offset: 2px; }
   .bub.pend { opacity: .75; }
+  /* «Aprender»: Albus compara su borrador con lo que se envió */
+  .lrn { display: flex; align-items: center; gap: 6px; min-height: 40px; margin: 6px 0 -2px -4px; padding: 0 12px 0 8px; border: 1px solid #7FA58D; border-radius: 8px; background: none; color: #fff; font-size: 14px; font-weight: 600; }
+  .lrn .ic { width: 18px; height: 18px; } .lrn:active { background: rgba(255,255,255,.14); } .lrn:disabled { border-color: transparent; padding-left: 4px; opacity: .85; }
+  .bub.me details { color: #DCE9E0; } .bub.me details p { margin: 2px 0 4px; } .bub.me details .lrn { margin: 4px 0 2px; padding-left: 12px; } .lerr { font-size: 13.5px; margin-top: 4px; }
   .compose { flex: 0 1 auto; min-height: 0; max-height: calc(100% - 120px); display: flex; flex-direction: column; overflow: hidden; padding: 10px 12px 0; border-top: 1px solid var(--line2); background: var(--soft); }
   .cbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   textarea.in { display: block; resize: none; line-height: 1.42; overflow-y: auto; }
@@ -1250,7 +1254,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
 
   // ---- mensajes (Gmail) ----
   let msgs = null, openKey = '';
-  const drafts = {}, draftTasks = {}, nextMsg = {};   // nextMsg: segundo mensaje (enlace de la puerta); entra solo en la caja al enviar el primero
+  const drafts = {}, draftTasks = {}, aiText = {}, nextMsg = {};   // aiText: lo que escribió Albus, para compararlo con lo que se envía (Aprender)
+  // nextMsg: segundo mensaje (enlace de la puerta); entra solo en la caja al enviar el primero
   // Enlace personal de puertas: Albus escribe [ENLACE_PUERTA] y aquí se cambia por el de esa reserva. La IA nunca ve el enlace.
   const DOOR = /\[ENLACE_PUERTA\]/g, hasDoor = x => /\[ENLACE_PUERTA\]/.test(x || '');
   const stayAt = (room, day) => {
@@ -1263,6 +1268,43 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     text = String(text || '').trim(); next = String(next || '').trim(); if (next && !hasDoor(next)) next += '\n\n[ENLACE_PUERTA]';
     const out = (u, err) => { const put = x => x.replace(DOOR, () => u); return text ? { text: u ? put(text) : text, next: u ? put(next) : '', err } : { text: u ? put(next) : '', next: '', err }; };
     return hasDoor(text) || next ? doorUrl(room, day).then(u => out(u, ''), e => { if (/^PIN_/.test(errTxt(e))) throw e; return out('', 'No se ha podido crear el enlace de la puerta: ' + errTxt(e)); }) : Promise.resolve(out('', ''));
+  }
+  // ---- Aprender: { [id del mensaje]: { busy, err, undo, open } } ----
+  const LEARN = '## Cómo escribimos nosotros (aprendido de los cambios de Erik)', learning = {};
+  const learnHtml = m => { const s = learning[m.id] || {};
+    if (m.ln) return `<details data-l="${esc(m.id)}"${s.open ? ' open' : ''}><summary>${m.ln.n ? 'Albus ha aprendido' : 'Nada nuevo que aprender'}</summary><p>${esc(m.ln.t)}</p>${s.undo ? `<button class="lrn" data-lundo="${esc(m.id)}"${s.busy ? ' disabled' : ''}>${s.busy ? 'Deshaciendo…' : 'Deshacer'}</button>` : ''}</details>` + (s.err ? `<div class="lerr">${esc(s.err)}</div>` : '');
+    return !m.ed ? '' : `<button class="lrn" data-learn="${esc(m.id)}" title="Albus compara su borrador con lo que has enviado y aprende de tus cambios"${s.busy ? ' disabled' : ''}>${ic('albus')}${s.busy ? 'Leyendo tus cambios…' : 'Aprender'}</button>` + (s.err ? `<div class="lerr">${esc(s.err)}</div>` : ''); };
+  const msgOf = (key, id) => { const t = msgs && msgs.threads.find(x => x.key === key); return t && t.messages.find(m => m.id === id); };
+  const rule = o => aiRun('requestRuleEdit', [Object.assign({ seccion: LEARN }, o)], () => {});
+  function learnShow(key, id, set) { Object.assign(learning[id] = learning[id] || {}, set); const m = msgOf(key, id), el = openKey === key && $('mThread').querySelector(`[data-lbox="${CSS.escape(id)}"]`); if (m && el) el.innerHTML = learnHtml(m); }
+  async function learn(key, id) {
+    if ((learning[id] || {}).busy) return;
+    learnShow(key, id, { busy: true, err: '' });
+    const undo = [];
+    try {
+      const raw = await aiRun('requestLearn', [key, id], () => {}); let r;
+      try { r = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch (e) { throw new Error('Albus no se ha explicado bien. Prueba otra vez.'); }
+      const good = x => /^- \S/.test(x) && x.length <= 450 && !/\n|https?:|\?k=/.test(x), list = (Array.isArray(r.cambios) ? r.cambios : []).map(c => ({ b: String(c.buscar || '').trim(), t: String(c.texto || '').trim() })).filter(c => good(c.t) && c.t !== c.b).slice(0, 3);
+      for (const c of list) {
+        let old = good(c.b) ? c.b : '';
+        if (old) await rule({ modo: 'reemplazar', buscar: old, texto: c.t }).catch(e => { if (!/No encuentro|aparece/.test(errTxt(e))) throw e; old = ''; });   // la línea ya no está: se añade
+        if (!old) await rule({ modo: 'añadir', texto: c.t });
+        undo.unshift(old ? { modo: 'reemplazar', buscar: c.t, texto: old } : { modo: 'borrar', buscar: '\n' + c.t });
+      }
+      const ln = { n: list.length, t: String(r.resumen || 'Hecho.').slice(0, 600) };
+      await run('learnDone', id, ln.n, ln.t).catch(() => {});
+      const m = msgOf(key, id); if (m) m.ln = ln;
+      learnShow(key, id, { busy: false, open: true, undo: undo.length ? undo : null });
+    } catch (e) {
+      for (const u of undo) await rule(u).catch(() => {});   // o se aprende todo o nada
+      learnShow(key, id, { busy: false, err: pinError(e) ? '' : errTxt(e) });
+    }
+  }
+  async function unlearn(key, id) {
+    const s = learning[id]; if (!s || !s.undo || s.busy) return;
+    learnShow(key, id, { busy: true, err: '', open: true });
+    try { while (s.undo.length) { await rule(s.undo[0]); s.undo.shift(); } await run('learnDone', id, 0, ''); const m = msgOf(key, id); if (m) { delete m.ln; m.ed = true; } learnShow(key, id, { busy: false, undo: null, open: false }); toast('Albus lo ha olvidado.'); }
+    catch (e) { learnShow(key, id, { busy: false, err: pinError(e) ? '' : errTxt(e) }); }
   }
   // estado de cada conversación aparte de lo dibujado: una recarga a mitad de envío no puede volver a activar «Enviar»
   const hints = {}, notes = {}, sending = {}, drafting = {};
@@ -1355,7 +1397,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       `<a class="tbtn" href="${esc(t.link)}" target="_blank" rel="noopener" title="Abrir la conversación en ${P}">${P}</a></header>` +
       '<div class="tscroll" id="mScroll"><div class="bubbles">' + t.messages.map(m => { const d = localDay(m.date), sep = d === day ? '' : `<div class="dsep">${dayName(day = d)}</div>`;
         return sep + `<div class="bub${m.me ? ' me' : ''}">${esc(m.text)}` +
-        (m.orig ? `<details><summary>Traducido del ${esc(m.langName)}. Ver original</summary>${esc(m.orig)}</details>` : '') + `<small>${hm(m.date)}</small></div>`; }).join('') + '</div></div>' +
+        (m.orig ? `<details><summary>Traducido del ${esc(m.langName)}. Ver original</summary>${esc(m.orig)}</details>` : '') + (m.me ? `<div data-lbox="${esc(m.id)}">${learnHtml(m)}</div>` : '') + `<small>${hm(m.date)}</small></div>`; }).join('') + '</div></div>' +
       (t.canReply ? `<div class="compose"><div class="cbody" id="cBody"><textarea class="in" id="cText" rows="1" placeholder="Mensaje" aria-label="Mensaje para ${esc(t.guest || 'el huésped')}">${esc(drafts[t.key] || '')}</textarea>` +
         `<div id="cTasks"></div><div class="cmsg" id="cMsg" role="status"></div></div>` +
         `<div class="crow"><div class="ask"><input class="in" id="cHint" placeholder="Dile a Albus…" aria-label="Instrucciones para el borrador" autocomplete="off"><button class="btn" id="cDraft" title="Albus escribe un borrador">${ic('albus')}Borrador</button></div><button id="cSend" class="btn pri">Enviar</button></div></div>`
@@ -1365,6 +1407,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     if (window.ResizeObserver) new ResizeObserver(() => { if (low) sc.scrollTop = sc.scrollHeight; }).observe(sc);
       // al actualizarse no pierde por dónde ibas leyendo
     $('tBack').onclick = () => closeThread();
+    sc.addEventListener('click', e => { const a = e.target.closest('[data-learn]'), u = e.target.closest('[data-lundo]'); if (a) learn(t.key, a.dataset.learn); else if (u) unlearn(t.key, u.dataset.lundo); });
+    sc.addEventListener('toggle', e => { const id = e.target.dataset && e.target.dataset.l; if (id) (learning[id] = learning[id] || {}).open = e.target.open; }, true);
     if ($('tStay')) $('tStay').onclick = () => openStay(t);
     if (!t.canReply) return;
     showDraftTasks(t.key);
@@ -1384,7 +1428,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
           return withDoor(part[''], part.PUERTAS, t.room, t.checkin).then(r => Object.assign(r, { tasks: part.TAREAS || '' }));
         })
         .then(r => {
-          drafts[key] = r.text; if (r.next) nextMsg[key] = r.next; else delete nextMsg[key];
+          drafts[key] = aiText[key] = r.text; if (r.next) nextMsg[key] = r.next; else delete nextMsg[key];
           draftTasks[key] = r.tasks.split('\n').map(l => l.trim()).filter(Boolean);
           say(key, r.err || (!r.text ? 'Albus no ha escrito nada. Prueba otra vez.' : r.next ? 'Borrador listo. Al enviarlo, aquí saldrá el segundo mensaje.' : 'Borrador listo. Revísalo y pulsa Enviar.'));
           if (openKey === key && $('cText')) { $('cText').value = drafts[key]; fitBox($('cText')); showDraftTasks(key); resetSend(); }
@@ -1400,12 +1444,12 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       if (!$('cSend').classList.contains('arm')) { const b = $('cSend'); b.classList.add('arm'); b.textContent = '¿Enviar?'; const at = b.dataset.at = String(Date.now());
         setTimeout(() => { if (b.dataset.at === at && b.classList.contains('arm') && !b.disabled) resetSend(); }, 4000); return; }   // como Abrir en Puertas: 2º toque en 4 s
       drafts[key] = $('cText').value; sending[key] = true; say(key, 'Enviando…'); syncCompose();
-      run('sendReply', key, text).then(r => {
+      run('sendReply', key, text, aiText[key] || '').then(r => {
         delete sending[key]; delete drafts[key]; delete draftTasks[key]; delete hints[key];
-        const next = nextMsg[key]; delete nextMsg[key]; if (next) drafts[key] = next;
+        const next = nextMsg[key]; delete nextMsg[key]; delete aiText[key]; if (next) drafts[key] = aiText[key] = next;
         say(key, 'Enviado por ' + (t.platform === 'airbnb' ? 'Airbnb' : 'Booking') + '.' + (next ? ' Ahora, el enlace de la puerta: revísalo y pulsa Enviar.' : ''));
         const now = msgs && msgs.threads.find(x => x.key === key);   // la lista puede haberse recargado mientras se enviaba
-        if (now && !now.messages.some(m => m.id === r.id)) now.messages.push({ id: r.id, date: r.date, text: text, me: true });
+        if (now && !now.messages.some(m => m.id === r.id)) now.messages.push({ id: r.id, date: r.date, text: text, me: true, ed: r.ed });
         if (now) { now.answered = true; now.markedAnswered = false; now.last = r.date; }
         if (openKey === key) shownKey = '';   // baja hasta el mensaje recién enviado
         if (msgs) renderMsgs();
@@ -1644,7 +1688,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         (a.modo === 'deshacer' ? aiRun('requestRuleUndo', [], st) : aiRun('requestRuleEdit', [{ seccion: a.seccion, modo: a.modo, buscar: a.buscar, texto: a.texto }], st))
           .then(t => { out.innerHTML = `<b style="color:var(--ok)">${esc(t)}</b>`; markDone(el, out.innerHTML); }).catch(err);
       } else if (a.tipo === 'respuesta') {
-        const go = r => { drafts[a.key] = r.text; if (r.next) nextMsg[a.key] = r.next; else delete nextMsg[a.key]; btn.disabled = false; out.textContent = ''; notes[a.key] = r.err || ''; navPush(); openKey = a.key; showTab('msg'); };
+        const go = r => { drafts[a.key] = aiText[a.key] = r.text; if (r.next) nextMsg[a.key] = r.next; else delete nextMsg[a.key]; btn.disabled = false; out.textContent = ''; notes[a.key] = r.err || ''; navPush(); openKey = a.key; showTab('msg'); };
         const t = msgs && msgs.threads.find(x => x.key === a.key), th = t || !(a.puertas || hasDoor(a.texto)) ? Promise.resolve(t) : run('getMessages').then(r => { msgs = r; return r.threads.find(x => x.key === a.key); });
         th.then(x => withDoor(a.texto, a.puertas, x && x.room, x && x.checkin)).then(go).catch(err);
       } else if (a.tipo === 'enlace') {
