@@ -1230,7 +1230,20 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
 
   // ---- mensajes (Gmail) ----
   let msgs = null, openKey = '';
-  const drafts = {}, draftTasks = {};
+  const drafts = {}, draftTasks = {}, nextMsg = {};   // nextMsg: segundo mensaje (enlace de la puerta); entra solo en la caja al enviar el primero
+  // Enlace personal de puertas: Albus escribe [ENLACE_PUERTA] y aquí se cambia por el de esa reserva. La IA nunca ve el enlace.
+  const DOOR = /\[ENLACE_PUERTA\]/g, hasDoor = x => /\[ENLACE_PUERTA\]/.test(x || '');
+  const stayAt = (room, day) => {
+    const f = r => r && r.events.find(e => e.room === room && e.start === day && !isBlock(e) && !gone(e)), e = f(data) || f(wide);
+    return e ? Promise.resolve(e) : !room || !/^\d{4}-\d\d-\d\d$/.test(day || '') ? Promise.resolve(null) : run('getData', day, add(day, 1)).then(f);
+  };
+  const doorUrl = (room, day) => stayAt(room, day).then(e => { if (!e) throw new Error('Esa reserva no está en el calendario.'); return run('doorLink', e.id); }).then(r => r.url);
+  /** Borrador de Albus: { text, next, tasks } con el enlace ya puesto. Si el enlace falla, sale el texto sin el segundo mensaje y err dice por qué. */
+  function withDoor(text, next, room, day) {
+    text = String(text || '').trim(); next = String(next || '').trim(); if (next && !hasDoor(next)) next += '\n\n[ENLACE_PUERTA]';
+    const out = (u, err) => { const put = x => x.replace(DOOR, () => u); return text ? { text: u ? put(text) : text, next: u ? put(next) : '', err } : { text: u ? put(next) : '', next: '', err }; };
+    return hasDoor(text) || next ? doorUrl(room, day).then(u => out(u, ''), e => { if (/^PIN_/.test(errTxt(e))) throw e; return out('', 'No se ha podido crear el enlace de la puerta: ' + errTxt(e)); }) : Promise.resolve(out('', ''));
+  }
   // estado de cada conversación aparte de lo dibujado: una recarga a mitad de envío no puede volver a activar «Enviar»
   const hints = {}, notes = {}, sending = {}, drafting = {};
   function say(key, text) { notes[key] = text; if (openKey === key && $('cMsg')) $('cMsg').textContent = text; }
@@ -1347,10 +1360,13 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       drafting[key] = true; say(key, 'Albus está escribiendo…'); syncCompose();
       aiRun('requestDraft', [key, $('cHint').value.trim()], s => say(key, s))
         .then(text => {
-          const parts = text.split(/\n?-{3}TAREAS-{3}\n?/);
-          drafts[key] = parts[0].trim();
-          draftTasks[key] = (parts[1] || '').split('\n').map(l => l.trim()).filter(Boolean);
-          say(key, parts[0].trim() ? 'Borrador listo. Revísalo y pulsa Enviar.' : 'Albus no ha escrito nada. Prueba otra vez.');
+          const part = { '': '' }; let k = ''; text.split(/^-{3}(TAREAS|PUERTAS)-{3}[ \t]*$/m).forEach((x, i) => { if (i % 2) k = x; else part[k] = x; });
+          return withDoor(part[''], part.PUERTAS, t.room, t.checkin).then(r => Object.assign(r, { tasks: part.TAREAS || '' }));
+        })
+        .then(r => {
+          drafts[key] = r.text; if (r.next) nextMsg[key] = r.next; else delete nextMsg[key];
+          draftTasks[key] = r.tasks.split('\n').map(l => l.trim()).filter(Boolean);
+          say(key, r.err || (!r.text ? 'Albus no ha escrito nada. Prueba otra vez.' : r.next ? 'Borrador listo. Al enviarlo, aquí saldrá el segundo mensaje.' : 'Borrador listo. Revísalo y pulsa Enviar.'));
           if (openKey === key && $('cText')) { $('cText').value = drafts[key]; fitBox($('cText')); showDraftTasks(key); resetSend(); }
         })
         .catch(e => { if (!pinError(e)) say(key, e.message || String(e)); })
@@ -1360,12 +1376,14 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       const key = t.key, text = $('cText').value.trim();
       if (sending[key]) return;
       if (!text) { say(key, 'El mensaje está vacío.'); return; }
+      if (hasDoor(text)) { say(key, 'Falta el enlace de la puerta: el texto aún dice [ENLACE_PUERTA].'); return; }
       if (!$('cSend').classList.contains('arm')) { const b = $('cSend'); b.classList.add('arm'); b.textContent = '¿Enviar?'; const at = b.dataset.at = String(Date.now());
         setTimeout(() => { if (b.dataset.at === at && b.classList.contains('arm') && !b.disabled) resetSend(); }, 4000); return; }   // como Abrir en Puertas: 2º toque en 4 s
       drafts[key] = $('cText').value; sending[key] = true; say(key, 'Enviando…'); syncCompose();
       run('sendReply', key, text).then(r => {
         delete sending[key]; delete drafts[key]; delete draftTasks[key]; delete hints[key];
-        say(key, 'Enviado por ' + (t.platform === 'airbnb' ? 'Airbnb' : 'Booking') + '.');
+        const next = nextMsg[key]; delete nextMsg[key]; if (next) drafts[key] = next;
+        say(key, 'Enviado por ' + (t.platform === 'airbnb' ? 'Airbnb' : 'Booking') + '.' + (next ? ' Ahora, el enlace de la puerta: revísalo y pulsa Enviar.' : ''));
         const now = msgs && msgs.threads.find(x => x.key === key);   // la lista puede haberse recargado mientras se enviaba
         if (now && !now.messages.some(m => m.id === r.id)) now.messages.push({ id: r.id, date: r.date, text: text, me: true });
         if (now) { now.answered = true; now.markedAnswered = false; now.last = r.date; }
@@ -1406,9 +1424,10 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   function resetSend() { const b = $('cSend'); if (b) { b.classList.remove('arm'); b.textContent = 'Enviar'; } }
   function showDraftTasks(key) {
     const box = $('cTasks'); if (!box) return;
-    box.innerHTML = (draftTasks[key] || []).map((l, i) => { const [title] = l.split('|').map(x => (x || '').trim());
+    box.innerHTML = (nextMsg[key] ? '<div class="tsug"><span>Después: mensaje con el enlace de la puerta</span><button class="btn" data-next>Quitar</button></div>' : '') + (draftTasks[key] || []).map((l, i) => { const [title] = l.split('|').map(x => (x || '').trim());
       return `<div class="tsug"><span>${esc(title)}</span><button class="btn" data-i="${i}">Añadir tarea</button></div>`; }).join('');
-    box.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const nx = box.querySelector('[data-next]'); if (nx) nx.onclick = () => { delete nextMsg[key]; showDraftTasks(key); say(key, ''); };
+    box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
       const [title, notes] = draftTasks[key][+b.dataset.i].split('|').map(x => (x || '').trim());
       b.disabled = true; b.textContent = 'Añadiendo…';
       run('addTask', title, notes || '', '').then(() => { b.textContent = 'Añadida'; }).catch(e => { b.disabled = false; b.textContent = 'Añadir tarea'; if (!pinError(e)) toast(e.message || String(e)); });
@@ -1560,7 +1579,8 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     if (a.tipo === 'tarea') return `<div class="act" id="${id}"><div class="h">Tarea</div><div class="d">${esc(a.titulo)}${a.notas ? '\n' + esc(a.notas) : ''}${a.fecha ? '\nPara: ' + pretty(a.fecha) : ''}</div><button class="btn pri">Añadir tarea</button><div class="r"></div></div>`;
     if (a.tipo === 'precio') return `<div class="act" id="${id}"><div class="h">Precio directo</div><div class="d">${esc(a.habitacion)} · ${pretty(a.llegada)} → ${pretty(a.salida)} · ${a.huespedes || 1} huésp.</div><button class="btn pri">Calcular</button><div class="r"></div></div>`;
     if (a.tipo === 'respuesta') { const t = msgs && msgs.threads.find(x => x.key === a.key);
-      return `<div class="act" id="${id}"><div class="h">Respuesta para ${esc(t ? t.guest : a.key)}</div><div class="d">${esc(a.texto)}</div><button class="btn pri">Revisar en Mensajes</button><div class="r"></div></div>`; }
+      return `<div class="act" id="${id}"><div class="h">Respuesta para ${esc(t ? t.guest : a.key)}</div><div class="d">${esc(a.texto)}${a.puertas ? '\n\n<b>Después, con el enlace de la puerta:</b>\n' + esc(a.puertas).replace(DOOR, '(enlace)') : ''}</div><button class="btn pri">Revisar en Mensajes</button><div class="r"></div></div>`; }
+    if (a.tipo === 'enlace') return `<div class="act" id="${id}"><div class="h">Enlace de la puerta</div><div class="d">${esc(a.habitacion)} · entra el ${pretty(a.llegada)}\n${esc(a.texto || '').replace(DOOR, '(enlace)')}</div><button class="btn pri">Crear mensaje</button><div class="r"></div></div>`;
     if (a.tipo === 'renombrar') return `<div class="act" id="${id}"><div class="h">Cambiar nombre</div><div class="d">${esc(a.habitacion)} · ${pretty(a.llegada)} → ${pretty(a.salida)}\n→ <b>${esc(a.nombre)}</b></div><button class="btn pri">Cambiar nombre</button><div class="r"></div></div>`;
     if (a.tipo === 'norma') return `<div class="act" id="${id}"><div class="h">${a.modo === 'deshacer' ? 'Deshacer el último cambio de normas' : 'Cambiar las normas'}</div><div class="d">${esc(a.resumen || '')}` +
       (a.modo === 'deshacer' ? '' : `\n<small style="color:var(--mut)">${esc(a.modo || 'añadir')}${a.seccion ? ' · ' + esc(a.seccion.replace(/^#+\s*/, '')) : ''}</small>` +
@@ -1604,8 +1624,12 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
         (a.modo === 'deshacer' ? aiRun('requestRuleUndo', [], st) : aiRun('requestRuleEdit', [{ seccion: a.seccion, modo: a.modo, buscar: a.buscar, texto: a.texto }], st))
           .then(t => { out.innerHTML = `<b style="color:var(--ok)">${esc(t)}</b>`; markDone(el, out.innerHTML); }).catch(err);
       } else if (a.tipo === 'respuesta') {
-        drafts[a.key] = a.texto; btn.disabled = false; out.textContent = '';
-        navPush(); openKey = a.key; showTab('msg');
+        const go = r => { drafts[a.key] = r.text; if (r.next) nextMsg[a.key] = r.next; else delete nextMsg[a.key]; btn.disabled = false; out.textContent = ''; notes[a.key] = r.err || ''; navPush(); openKey = a.key; showTab('msg'); };
+        const t = msgs && msgs.threads.find(x => x.key === a.key), th = t || !(a.puertas || hasDoor(a.texto)) ? Promise.resolve(t) : run('getMessages').then(r => { msgs = r; return r.threads.find(x => x.key === a.key); });
+        th.then(x => withDoor(a.texto, a.puertas, x && x.room, x && x.checkin)).then(go).catch(err);
+      } else if (a.tipo === 'enlace') {
+        withDoor('', a.texto || '[ENLACE_PUERTA]', a.habitacion, a.llegada).then(r => { if (!r.text) throw new Error(r.err); btn.disabled = false; btn.hidden = true;
+          out.innerHTML = `<div class="copybox"><div class="ct">${esc(r.text)}</div><button class="btn copyb">Copiar</button></div>`; const c = out.querySelector('.copyb'); c.onclick = () => copyText(c.previousElementSibling.textContent, c); }).catch(err);
       }
     };
   }
