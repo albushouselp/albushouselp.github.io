@@ -332,6 +332,9 @@
   .tile { aspect-ratio: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line2); border-radius: 14px; background: var(--bg); color: var(--ink); font-size: 18px; font-weight: 600; text-align: center; text-decoration: none; }
   .tile .ic { width: 50%; height: auto; aspect-ratio: 1; stroke-width: 1.4; color: var(--brand); } .tile:active { background: var(--press); }
 
+  #ntBox { grid-column: 1 / -1; } #ntBox:empty { display: none; }
+  .nt { display: flex; align-items: center; gap: 12px; max-width: 640px; padding: 14px 16px; border: 1px solid var(--line2); border-radius: 14px; } .nt > div { flex: 1; min-width: 0; } .nt b { display: block; font-size: 16px; font-weight: 600; } .nt p { margin: 3px 0 0; font-size: 14px; color: var(--mut); } .nt p.bad { color: var(--bad); } .nt .btn { min-height: 44px; }
+
   /* ---------- Puertas ---------- */
   #doorsBox { flex: 1; min-height: 0; overflow: auto; padding-bottom: 24px; }
   .drow { display: flex; align-items: center; gap: 12px; padding: 13px var(--gut); border-bottom: 1px solid var(--line); }
@@ -543,6 +546,7 @@
     <button class="tile" data-go="door"><svg class="ic"><use href="#i-key"/></svg><span>Puertas</span></button>
     <button class="tile" id="tReg"><svg class="ic"><use href="#i-reg"/></svg><span>Registros</span></button>
     <p id="regErr" role="alert"></p>
+    <div id="ntBox"></div>
   </div>
 </section>
 <section class="page" id="pgDoor">
@@ -1793,7 +1797,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
     document.body.classList.toggle('chat', t === 'msg' && !!openKey && !DESK.matches);
     if (msgBusy) { stopSlide(thread); threadRest(); }   // cambiar de pestaña a media animación no deja el chat a medias
     if (t === 'day') { loadDay(); loadTasks(); }
-    if (t === 'door') loadDoors();
+    if (t === 'door') loadDoors(); if (t === 'util') ntDraw();
     if (t === 'msg') loadMsgs(false);
     if (t === 'pri') { loadPriceRooms(); if (was !== 'pri') priScroll(); }
     if (t === 'ai') renderChat();
@@ -1958,6 +1962,48 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
       });
     }
   });
+
+  // ---- avisos en este móvil: reservas nuevas y mensajes (sw.js los enseña; los manda Notifs.gs) ----
+  const VAPID = 'BI7xMdz90jZsRqhMCgceAt-DgGscyP7jAlarm-aUXc509KqHMehQGA46VkRCxYalTesqz0hFm8sphw-EMZZQXEE';
+  const ntCan = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !/googleusercontent\.com$/.test(location.hostname), ntIos = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
+  let ntMine = false, ntBusy = false, ntErr = ''; try { ntMine = localStorage.getItem('albusAvisos') === '1'; } catch (e) {}
+  const ntSave = on => { ntMine = on; try { on ? localStorage.setItem('albusAvisos', '1') : localStorage.removeItem('albusAvisos'); } catch (e) {} };
+  function ntDraw() {
+    const on = ntCan && ntMine && Notification.permission === 'granted', no = ntCan && Notification.permission === 'denied';
+    const text = no ? 'Están bloqueados. Se permiten en los ajustes del móvil: Aplicaciones → AHLP → Notificaciones.' : on ? 'Activados: reservas nuevas y mensajes de huéspedes.' : 'Reservas nuevas y mensajes de huéspedes.' + (!ntCan && ntIos ? ' En iPhone hay que poner antes la app en la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y abrirla desde ahí.' : !ntCan ? ' Este navegador no los admite.' : '');
+    $('ntBox').innerHTML = `<div class="nt"><div><b>Avisos en este ${matchMedia('(pointer: coarse)').matches ? 'móvil' : 'dispositivo'}</b><p>${text}</p>${ntErr ? `<p class="bad" role="alert">${esc(ntErr)}</p>` : ''}</div>${!ntCan || no ? '' : `<button class="btn${on ? '' : ' pri'}" id="ntGo"${ntBusy ? ' disabled' : ''}>${ntBusy ? 'Un momento…' : on ? 'Quitar' : 'Activar'}</button>`}</div>`;
+    if ($('ntGo')) $('ntGo').onclick = () => ntSet(!on);
+  }
+  async function ntSub() {
+    const r = await navigator.serviceWorker.ready;
+    return await r.pushManager.getSubscription() || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(VAPID.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) });
+  }
+  async function ntJoin(test) {   // la clave de este móvil va antes que el aviso de prueba, para que sw.js pueda leerlo
+    const s = await ntSub(), r = await run('notifOn', s.endpoint, false), c = await caches.open('ahlp-avisos');
+    await c.put('./k', new Response(r.k)); if (test) { await c.put('./last', new Response(String(Date.now() - 6e4))); await run('notifOn', s.endpoint, true); }
+  }
+  async function ntSet(on) {
+    if (ntBusy) return; ntBusy = true; ntErr = ''; ntDraw();
+    try {
+      if (!on) { const r = await navigator.serviceWorker.ready, s = await r.pushManager.getSubscription(); if (s) { await run('notifOff', s.endpoint); await s.unsubscribe(); } ntSave(false); }
+      else if (await Notification.requestPermission() === 'granted') { await ntJoin(true); ntSave(true); toast('Avisos activados. Te llega uno de prueba.'); }
+    } catch (e) { if (!pinError(e)) ntErr = e && /abort|push service|subscription/i.test(e.name + e.message) ? 'El navegador no ha dejado activarlos. Prueba otra vez.' : errTxt(e); }
+    ntBusy = false; ntDraw();
+  }
+  /** Al tocar un aviso: abre ese chat o esa reserva. */
+  function goNotif(go) {
+    if (!go || !PIN) return;
+    if (go.t === 'msg' && /^[ab]\d+$/.test(go.k)) {
+      if (tab !== 'msg') { navPush(); openKey = ''; showTab('msg'); }
+      run('getMessages').then(r => {
+        msgs = r; msgsAsked = true; $('mStatus').textContent = r.updated;
+        if (tab !== 'msg' || openKey === go.k || !r.threads.some(x => x.key === go.k)) return renderMsgs();
+        if (!DESK.matches && !openKey) navPush(); openKey = go.k; cleanNote(); renderMsgs();
+      }).catch(e => { if (!pinError(e)) toast(errTxt(e)); });
+    }
+    else if (go.t === 'res') run('getData', go.d, add(go.d, 1)).then(r => { const e = r.events.find(x => x.room === go.r && x.start === go.d && !isBlock(x)); if (e) openSheet(e); else toast('Esa reserva ya no está en el calendario.'); load(); }).catch(e => { if (!pinError(e)) toast(errTxt(e)); });
+  }
+  if (ntCan) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'ahlp-go') goNotif(e.data.go); });
 
   // ---- botón atrás del móvil: vuelve a la pantalla anterior (el historial lo lleva el lanzador AHLP) ----
   let hasHost = false, restoring = false, sheetPushed = false, closing = false;   // closing: el chat ya se ha cerrado; solo falta quitar su paso del historial
@@ -2179,7 +2225,7 @@ try { if (!PIN) PIN = localStorage.getItem('albusPin') || ''; } catch (e) {}
   }
   $('pinForm').onsubmit = e => { e.preventDefault(); tryPin(); };
 
-  if (PIN) { restoreCal(); load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} const xls = location.hash === '#registros'; whoAsk = location.hash === '#persona'; if (whoAsk) history.replaceState(null, '', location.pathname + location.search); if (xls) { t0 = 'util'; history.replaceState(null, '', location.pathname + location.search); } if (/^(day|msg|util|door|ai)$/.test(t0)) showTab(t0); if (xls) openReg(); if (whoAsk) openWho(); } else showLock('');   // app.albushouselp.com/#registros abre los registros
+  if (PIN) { restoreCal(); load(); let t0 = 'cal'; try { t0 = localStorage.getItem('albusTab') || 'cal'; } catch (e) {} let go = null; if (/^#ir=/.test(location.hash)) { try { go = JSON.parse(decodeURIComponent(location.hash.slice(4))); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); } const xls = location.hash === '#registros'; whoAsk = location.hash === '#persona'; if (whoAsk) history.replaceState(null, '', location.pathname + location.search); if (xls) { t0 = 'util'; history.replaceState(null, '', location.pathname + location.search); } if (/^(day|msg|util|door|ai)$/.test(t0)) showTab(t0); if (xls) openReg(); if (whoAsk) openWho(); if (go) goNotif(go); if (ntCan && ntMine && Notification.permission === 'granted') ntJoin(false).catch(() => {}); } else showLock('');   // app.albushouselp.com/#registros abre los registros
 })();
 </script>
 </body>
